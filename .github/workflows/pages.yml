@@ -1,6 +1,8 @@
 name: Publish Element Atlas
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -9,11 +11,52 @@ permissions:
   contents: read
 
 concurrency:
-  group: github-pages
+  group: pages-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Run game tests
+        run: node --test tests/game.test.mjs
+      - name: Stamp build version
+        id: version
+        run: |
+          version="$(node scripts/stamp-version.mjs "$GITHUB_RUN_NUMBER")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Build version: $version" >> "$GITHUB_STEP_SUMMARY"
+      - name: Install browser test tools
+        run: |
+          npm install --no-save --no-package-lock playwright@1.65.2
+          npx playwright install --with-deps chromium
+      - name: Verify the site before deployment
+        env:
+          PAGES_URL: http://127.0.0.1:8000/element-atlas/
+          PAGES_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/preview"
+          ln -s "$GITHUB_WORKSPACE/site" "$RUNNER_TEMP/preview/element-atlas"
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/preview" &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --output /dev/null "$PAGES_URL"
+          node tests/pages-smoke.cjs
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: site
+
   publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
@@ -25,22 +68,22 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v6
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
 
   verify:
-    needs: publish
+    needs: [build, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       PAGES_URL: ${{ needs.publish.outputs.page_url }}
+      PAGES_VERSION: ${{ needs.build.outputs.version }}
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
       - name: Install browser test tools
         run: |
           npm install --no-save --no-package-lock playwright@1.65.2

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f4ee">
+  <meta name="atlas-build" content="">
   <title>元素图鉴</title>
   <link rel="stylesheet" href="./src/style.css">
   <link rel="icon" href="data:,">
@@ -16,6 +17,8 @@
       <nav aria-label="页面">
         <button id="open-view" type="button" aria-current="page">开包台</button>
         <button id="atlas-view" type="button">图鉴 <span id="nav-count"></span></button>
+        <button id="lab-view" type="button">实验室</button>
+        <button id="settings-view" type="button">设置</button>
       </nav>
     </div>
   </header>
@@ -44,7 +47,21 @@
         </section>
         <aside class="rail" aria-label="卡包与收藏进度">
           <section aria-labelledby="packs-title">
-            <h3 id="packs-title">卡包</h3>
+            <div class="row pack-heading">
+              <h3 id="packs-title">卡包</h3>
+              <button id="open-odds" class="odds-help" type="button" aria-haspopup="dialog" aria-controls="pack-odds" aria-label="查看卡包稀有度出率" title="查看卡包稀有度出率"><span aria-hidden="true">?</span></button>
+            </div>
+            <dialog id="pack-odds" class="pack-odds" aria-labelledby="odds-title">
+              <div class="row">
+                <h3 id="odds-title">稀有度出率</h3>
+                <form method="dialog"><button class="odds-help" aria-label="关闭出率表" title="关闭出率表" autofocus><span aria-hidden="true">×</span></button></form>
+              </div>
+              <table>
+                <thead><tr><th scope="col">稀有度</th><th scope="col">基础包</th><th scope="col">家族包</th></tr></thead>
+                <tbody id="odds-rows"></tbody>
+              </table>
+              <p>同一稀有度内，各物质等概率抽取。</p>
+            </dialog>
             <div class="pack-options" role="group" aria-label="选择卡包">
               <button id="basic-pack" class="pack-option" type="button" aria-pressed="true">
                 <span class="pack-icon" aria-hidden="true">▤</span><span class="option-name">基础包</span><span class="stock">常驻</span>
@@ -75,6 +92,62 @@
       <div class="atlas-layout">
         <section aria-labelledby="specimens-title"><h3 id="specimens-title">物质收藏</h3><div id="atlas-cards" class="atlas-grid"></div></section>
         <section aria-labelledby="awards-title"><h3 id="awards-title">成就</h3><div id="awards"></div></section>
+      </div>
+    </section>
+    <section id="lab" aria-labelledby="lab-title" hidden>
+      <div class="page-heading"><h2 id="lab-title">实验室</h2><span id="lab-quest" role="status"></span></div>
+      <div class="lab-layout">
+        <section class="lab-list" aria-labelledby="lab-list-title">
+          <div class="row lab-list-heading">
+            <h3 id="lab-list-title" tabindex="-1">实验类型</h3>
+            <button id="lab-back" class="text-button" type="button" hidden>← 实验类型</button>
+          </div>
+          <div id="lab-filter" hidden></div>
+          <div id="lab-types"></div>
+          <div id="lab-reactions" hidden></div>
+        </section>
+        <section id="lab-bench" class="lab-bench" aria-label="实验台" hidden></section>
+      </div>
+    </section>
+    <section id="settings" aria-labelledby="settings-title" hidden>
+      <div class="page-heading"><h2 id="settings-title">设置</h2><span id="app-version"></span></div>
+      <div class="settings-layout">
+        <div class="settings-preferences">
+          <section class="settings-section" aria-labelledby="preferences-title">
+            <h3 id="preferences-title">游戏偏好</h3>
+            <div class="setting-row">
+              <label for="text-size">文字大小</label>
+              <select id="text-size">
+                <option value="standard">标准</option>
+                <option value="large">大</option>
+                <option value="largest">特大</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <label for="sound-volume">音效大小</label>
+              <div class="volume-control">
+                <div class="volume-slider">
+                  <input id="sound-volume" type="range" min="0" max="100" step="1" value="50">
+                  <output id="volume-value" for="sound-volume" aria-hidden="true">50%</output>
+                </div>
+                <button id="preview-sound" class="settings-button" type="button">试听</button>
+              </div>
+            </div>
+            <p id="preferences-status" class="settings-status" role="status"></p>
+          </section>
+          <section class="settings-section" aria-labelledby="storage-title">
+            <h3 id="storage-title">存储</h3>
+            <div class="setting-row">
+              <p id="cache-note">保留收藏、进度和游戏偏好</p>
+              <button id="clear-cache" class="settings-button" type="button" aria-describedby="cache-note">清空缓存</button>
+            </div>
+            <p id="cache-status" class="settings-status" role="status"></p>
+          </section>
+        </div>
+        <section class="settings-section" aria-labelledby="changelog-title">
+          <h3 id="changelog-title">更新日志</h3>
+          <div id="changelog"></div>
+        </section>
       </div>
     </section>
     <p id="storage-error" class="error" role="alert" hidden></p>

@@ -1,4 +1,5 @@
 import { esters, esterTemplate, esterMilestones, featured, packs, rarities } from "../data/atlas.mjs";
+import { labCards } from "../data/lab.mjs";
 
 const acidNames = ["甲", "乙", "丙", "丁"];
 const alcoholNames = ["甲", "乙", "正丙"];
@@ -17,7 +18,7 @@ export function makeEster([id, rarity, acid, alcohol]) {
   };
 }
 
-export const cards = [...esters.map(makeEster), ...featured];
+export const cards = [...esters.map(makeEster), ...featured, ...labCards];
 export const byId = new Map(cards.map(card => [card.id, card]));
 export const esterGoals = esterMilestones.filter(goal => goal <= esters.length);
 
@@ -28,10 +29,17 @@ export const pools = Object.fromEntries(Object.entries(packs).map(([kind, pack])
   })).filter(tier => tier.weight > 0 && tier.cards.length),
 ]));
 
+const poolTotals = Object.fromEntries(Object.entries(pools).map(([kind, pool]) =>
+  [kind, pool.reduce((sum, tier) => sum + tier.weight, 0)]));
+
+export function rarityChance(kind, rarity) {
+  const tier = pools[kind].find(tier => tier.rarity === rarity);
+  return tier ? tier.weight / poolTotals[kind] : 0;
+}
+
 export function drawCard(kind, random = Math.random) {
   const pool = pools[kind];
-  const total = pool.reduce((sum, tier) => sum + tier.weight, 0);
-  const roll = random() * total;
+  const roll = random() * poolTotals[kind];
   let upper = 0;
   const tier = pool.find(tier => {
     upper += tier.weight;

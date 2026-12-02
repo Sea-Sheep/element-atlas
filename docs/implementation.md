@@ -56,6 +56,11 @@ site/                        Pages 发布目录
 
 ## GitHub Pages 发布验收
 
-工作流位于 [`.github/workflows/pages.yml`](../.github/workflows/pages.yml)。在仓库设置的 **Pages → Build and deployment → Source** 选择 **GitHub Actions**，将首版提交推送到 `main`，并在 Actions 查看部署结果。[GitHub Pages 工作流说明](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+当前发布流程、构建号和验收命令见[设置与发布](settings-release.md)。发布工作流在部署前通过本地项目子路径验收，部署后通过 [项目站点](https://sea-sheep.github.io/element-atlas/) 核对已发布版本并复测。
 
-发布工作流的 `verify` 作业会访问 [项目站点](https://sea-sheep.github.io/element-atlas/)，验证首屏资源、桌面开包、揭晓前后刷新、图鉴收藏和移动触控开包。首屏资源的压缩响应体与传输字节数可在该作业的 `Verify the published site` 步骤日志中查看。
+## 实验室与第一锭金
+
+- [第一锭金](gold-main-quest.md) 的 18 项实验及 30 张新增卡集中定义在 [实验室数据](../site/data/lab.mjs)。基础包有 39 种物质，家族包使用酯类卡池。出率表与开包逻辑使用同一组生效档位权重，档内等概率抽卡。
+- 实验室先按类型导航，再显示反应物和指定催化剂均已发现的配方。系数只用于方程展示，每种已发现物质放入一次即可操作。产物逐项读取图鉴，首次制得的产物与本次实验的完成标记一次写入存档。配方列表和实验台都从该存档读取「已完成」状态。
+- `element-atlas.packs.v1` 保持版本 1，新增 `firstSources` 和 `completedReactions`。实验编号 18 的完成标记决定主线状态。旧档已有物质可以立即参与实验，历史首次来源留空。实验首次发现的物质计为一张卡，已有物质计数与首次来源在实验重做时保持原值。
+- 逻辑测试覆盖配平、完整合成路线、首次来源、旧档与待揭晓卡、重复实验和抽到金卡后的主线状态。浏览器验收覆盖桌面拖放、催化剂槽、手机点选、产物单独显形、下一步入口及完成状态的刷新恢复。

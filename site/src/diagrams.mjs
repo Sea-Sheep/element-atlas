@@ -43,6 +43,7 @@ export function drawStructure(canvas, card) {
       if (order === 1.5) context.setLineDash([3, 3]);
       line(context, x1 - dx, y1 - dy, x2 - dx, y2 - dy);
       context.setLineDash([]);
+      if (order === 3) line(context, x1, y1, x2, y2);
     }
   }
 
@@ -51,7 +52,7 @@ export function drawStructure(canvas, card) {
   context.textBaseline = "middle";
   for (const [index, [atom, x, y]] of atoms.entries()) {
     if (card.family === "ester" && atom === "C" && index !== carbonyl) continue;
-    context.fillStyle = atom === "O" || index === carbonyl ? "#ad4e37" : "#335955";
+    context.fillStyle = atom.startsWith("O") || index === carbonyl || card.highlightedAtoms?.includes(index) ? "#ad4e37" : "#335955";
     context.beginPath();
     context.arc(x, y, 9, 0, 2 * Math.PI);
     context.fill();
@@ -62,8 +63,8 @@ export function drawStructure(canvas, card) {
 
 export function structureLabel(card) {
   if (card.family === "ester") return `${card.name}的结构图，酯基连接含 ${card.acid} 个碳的酸侧与含 ${card.alcohol} 个碳的醇侧`;
-  const atoms = card.atoms.map(([atom]) => elementNames[atom]).join("、");
-  return `${card.name}的结构示意图，原子从左至右为${atoms}`;
+  const atoms = card.atoms.map(([atom]) => elementNames[atom[0]] ?? atom).join("、");
+  return `${card.name}的结构示意图，图中原子有${atoms}`;
 }
 
 export function drawPackPattern(canvas) {

@@ -1,7 +1,11 @@
 import { packs, rarities, rewardEvery } from "../data/atlas.mjs";
-import { byId, cards, esterGoals, prettyFormula } from "./catalog.mjs";
+import { goldCardId } from "../data/lab.mjs";
+import { byId, cards, esterGoals, prettyFormula, rarityChance } from "./catalog.mjs";
 import { canOpen, createStore, freshSave, ownedCards, saveKey } from "./game.mjs";
 import { drawPackPattern, drawStructure, structureLabel } from "./diagrams.mjs";
+import { initSettings, playRevealSound, prepareRevealSound } from "./settings.mjs";
+import { reactionsById } from "./lab.mjs";
+import { initLab } from "./lab-view.mjs";
 
 const get = id => document.getElementById(id);
 const put = (id, value) => { get(id).textContent = value; };
@@ -11,6 +15,7 @@ const seal = get("seal");
 const result = get("result");
 const primary = get("primary");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const views = { opening: "open-view", atlas: "atlas-view", lab: "lab-view", settings: "settings-view" };
 const achievementNames = {
   first: "首次发现", isomer: "同式异构",
   ...Object.fromEntries(esterGoals.map(goal => [`ester-${goal}`, `酯类收藏家 · ${goal} 种`])),
@@ -36,6 +41,16 @@ function element(tag, className, content) {
 }
 
 function makeDiagram(card) {
+  if (card.id === goldCardId) {
+    const art = element("div", "diagram gold-art");
+    art.setAttribute("role", "img");
+    art.setAttribute("aria-label", "金锭");
+    art.append(element("span", "gold-ingot"), element("span", "gold-powder"));
+    return art;
+  }
+  if (!card.atoms && card.family !== "ester") {
+    return element("div", "diagram formula-art", prettyFormula(card.formula));
+  }
   const canvas = element("canvas", "diagram");
   canvas.width = 400;
   canvas.height = 142;
@@ -53,6 +68,18 @@ function fillCard(node, card, badge, count) {
   heading.append(element("h4", "", card.name), element("p", "formula", prettyFormula(card.formula)));
   node.replaceChildren(tags, heading, makeDiagram(card), element("p", "description", card.description));
   if (count !== undefined) node.append(element("span", "card-count", `持有 ${count} 张`));
+}
+
+function experimentLink(card) {
+  const button = element("button", "text-button card-experiments", "查看可做实验 ↗");
+  button.type = "button";
+  button.setAttribute("aria-label", `查看${card.name}可做的实验`);
+  button.addEventListener("click", () => {
+    lab.filter(card.id);
+    showView("lab");
+    get("lab-view").focus();
+  });
+  return button;
 }
 
 function updateStats() {
@@ -93,6 +120,7 @@ function renderOpening() {
   }
   if (lastCard) {
     fillCard(result, lastCard, state.last.first ? "新发现" : "重复获得", state.collection[lastCard.id]);
+    result.append(experimentLink(lastCard));
   }
 }
 
@@ -103,6 +131,10 @@ function renderAtlas() {
     const node = element("article", count ? "specimen" : "specimen locked");
     if (count) {
       fillCard(node, card, "已收藏", count);
+      const source = state.firstSources[card.id];
+      const sourceName = packs[source]?.name ?? reactionsById.get(source)?.name;
+      if (sourceName) node.append(element("span", "card-state", `首次发现 · ${sourceName}`));
+      node.append(experimentLink(card));
     } else {
       node.dataset.rarity = card.rarity;
       node.append(element("span", "rarity", card.rarity), element("span", "locked-symbol", "?"), element("h4", "", "未发现"));
@@ -146,14 +178,17 @@ function render() {
   updateStats();
   renderOpening();
   if (!get("atlas").hidden) renderAtlas();
+  if (!get("lab").hidden) lab.render();
 }
 
-function showView(atlas) {
-  get("opening").hidden = atlas;
-  get("atlas").hidden = !atlas;
-  get(atlas ? "open-view" : "atlas-view").removeAttribute("aria-current");
-  get(atlas ? "atlas-view" : "open-view").setAttribute("aria-current", "page");
-  if (atlas) renderAtlas();
+function showView(view) {
+  for (const [section, button] of Object.entries(views)) {
+    get(section).hidden = section !== view;
+    get(button).removeAttribute("aria-current");
+  }
+  get(views[view]).setAttribute("aria-current", "page");
+  if (view === "atlas") renderAtlas();
+  if (view === "lab") lab.render();
   window.scrollTo(0, 0);
 }
 
@@ -182,6 +217,38 @@ function showNotice(last) {
   if (messages.length) noticeTimer = setTimeout(() => { get("notice").hidden = true; }, 4500);
 }
 
+const lab = initLab({
+  element,
+  makeDiagram,
+  getState: () => state,
+  openPacks: () => {
+    showView("opening");
+    get("open-view").focus();
+  },
+  async settle(reactionId, placedCards) {
+    if (busy || !store) return false;
+    busy = true;
+    prepareRevealSound();
+    try {
+      const expected = state;
+      const { state: next, applied } = await withSaveLock(() => store.experiment(expected, reactionId, placedCards));
+      if (!applied) syncState(next);
+      else state = next;
+      if (applied) playRevealSound();
+      get("storage-error").hidden = true;
+      return applied;
+    } catch {
+      storageError("暂时无法保存实验结果。请检查浏览器存储后重试。");
+      return false;
+    } finally {
+      busy = false;
+      updateStats();
+      renderOpening();
+      if (!get("atlas").hidden) renderAtlas();
+    }
+  },
+});
+
 async function finishOpening() {
   if (busy || !state.pending) return;
   busy = true;
@@ -193,6 +260,7 @@ async function finishOpening() {
     syncState(next);
     if (applied) {
       const card = byId.get(state.last.id);
+      playRevealSound();
       put("announcement", `${card.rarity} ${card.name} ${prettyFormula(card.formula)}。${card.description}`);
       showNotice(state.last);
     }
@@ -209,6 +277,7 @@ async function finishOpening() {
 
 async function activatePack() {
   if (busy || !store) return;
+  prepareRevealSound();
   if (state.pending) return finishOpening();
   busy = true;
   try {
@@ -278,10 +347,14 @@ for (const kind of Object.keys(packs)) {
     renderOpening();
   });
 }
-get("open-view").addEventListener("click", () => showView(false));
-get("atlas-view").addEventListener("click", () => showView(true));
+for (const [view, button] of Object.entries(views)) {
+  get(button).addEventListener("click", () => {
+    if (view === "lab") lab.filter(undefined);
+    showView(view);
+  });
+}
 get("view-collection").addEventListener("click", () => {
-  showView(true);
+  showView("atlas");
   get("atlas-view").focus();
 });
 get("dismiss").addEventListener("click", () => { get("notice").hidden = true; });
@@ -298,6 +371,16 @@ window.addEventListener("storage", event => {
   }
 });
 
+initSettings();
+const formatChance = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
+for (const rarity of rarities) {
+  const row = element("tr");
+  const heading = element("th", "", rarity);
+  heading.scope = "row";
+  row.append(heading, ...Object.keys(packs).map(kind => element("td", "", formatChance.format(rarityChance(kind, rarity)))));
+  get("odds-rows").append(row);
+}
+get("open-odds").addEventListener("click", () => get("pack-odds").showModal());
 drawPackPattern(get("pack-pattern"));
 try {
   const localStore = createStore(localStorage);

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { esters, packs, rarities } from "../site/data/atlas.mjs";
-import { cards, drawCard, makeEster, pools } from "../site/src/catalog.mjs";
-import { createStore, freshSave, preparePack, revealPack, saveKey } from "../site/src/game.mjs";
+import { goldCardId, goldReactionId, labCards, reactions, reactionTypes } from "../site/data/lab.mjs";
+import { byId, cards, drawCard, makeEster, pools, rarityChance } from "../site/src/catalog.mjs";
+import { createStore, freshSave, preparePack, revealPack, runExperiment, saveKey } from "../site/src/game.mjs";
+import { availableReactions, equation, reactionsById, requiredCards } from "../site/src/lab.mjs";
 
 function randomValues(...values) {
   return () => {
@@ -39,6 +41,8 @@ test("catalog IDs, ester template, structural identities and active weights are 
   assert.deepEqual(pools.basic.map(({ rarity }) => rarity), rarities);
   assert.deepEqual(pools.family.map(({ rarity }) => rarity), ["N", "R"]);
   assert.ok(pools.family.every(tier => tier.cards.every(card => card.family === "ester")));
+  assert.deepEqual(rarities.map(rarity => rarityChance("basic", rarity)), [.56, .28, .1, .05, .01]);
+  assert.deepEqual(rarities.map(rarity => rarityChance("family", rarity)), [2 / 3, 1 / 3, 0, 0, 0]);
 });
 
 test("each weight boundary and each index within a tier are deterministic", () => {
@@ -108,7 +112,9 @@ test("a single reveal can award isomers, ester milestone and basic progress inde
   assert.equal(state.collection[101], 2);
   assert.equal(Object.keys(state.collection).length, 1);
   for (let i = 2; i < 9; i++) state = store.reveal(store.prepare(state, "basic").state).state;
-  store = createStore(storage, randomValues(0.56, 0.34));
+  const rCards = pools.basic.find(tier => tier.rarity === "R").cards;
+  const targetIndex = rCards.findIndex(card => card.id === 105);
+  store = createStore(storage, randomValues(0.56, (targetIndex + 0.5) / rCards.length));
   const pending = store.prepare(state, "basic").state;
   assert.deepEqual(pending.pending, { kind: "basic", id: 105 });
   assert.equal(pending.familyStock, 0);
@@ -136,4 +142,111 @@ test("failed settlement leaves the original pending save available to retry", ()
   assert.deepEqual(store.load(), pending);
   storage.setItem = write;
   assert.deepEqual(store.reveal(pending).state.collection, { 101: 1 });
+});
+
+function atomCounts(formula) {
+  const tokens = formula.match(/[A-Z][a-z]?|\d+|[()[\]]/g);
+  const stack = [[]];
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    if (token === "(" || token === "[") {
+      stack.push([]);
+      continue;
+    }
+    const atoms = token === ")" || token === "]" ? stack.pop() : [[token, 1]];
+    const multiplier = Number(tokens[index + 1]) || 1;
+    if (/^\d+$/.test(tokens[index + 1])) index++;
+    for (const [atom, count] of atoms) stack.at(-1).push([atom, count * multiplier]);
+  }
+  return stack[0];
+}
+
+function reactionAtoms(terms) {
+  const totals = {};
+  for (const [id, coefficient] of terms) {
+    for (const [atom, count] of atomCounts(byId.get(id).formula)) {
+      totals[atom] = (totals[atom] ?? 0) + coefficient * count;
+    }
+  }
+  return totals;
+}
+
+test("all 18 equations conserve atoms and every new discovery is in the basic pool", () => {
+  assert.equal(reactionsById.size, 18);
+  assert.deepEqual(new Set(reactions.map(({ type }) => type)), new Set(Object.keys(reactionTypes)));
+  assert.ok(labCards.every(card => pools.basic.some(tier => tier.cards.includes(card))));
+  for (const reaction of reactions) {
+    const required = requiredCards(reaction);
+    assert.equal(new Set(required).size, required.length);
+    assert.ok(required.every(id => byId.has(id)));
+    assert.deepEqual(reactionAtoms(reaction.reactants), reactionAtoms(reaction.products), reaction.name);
+  }
+});
+
+test("equations reveal individual product terms without disclosing coefficients or precipitates early", () => {
+  const water = reactionsById.get(1);
+  assert.equal(equation(water, { 201: 1 }), "2H₂O → ? + ?");
+  assert.equal(equation(water, { 201: 1, 310: 1 }), "2H₂O → ? + O₂");
+  assert.equal(equation(water, { 201: 1, 309: 1, 310: 1 }), "2H₂O → 2H₂ + O₂");
+  const gold = reactionsById.get(goldReactionId);
+  assert.equal(equation(gold, {}), "2Na[AuCl₄] + 3H₂C₂O₄ → ? + ? + ? + ?");
+  assert.ok(equation(gold, { [goldCardId]: 1 }).endsWith("2Au↓ + ? + ? + ?"));
+});
+
+test("the original starting materials suffice to complete all 18 experiments without consumption", () => {
+  const starters = [201, 301, 302, 303, 304, 305, 306, 307, 308];
+  let state = { ...freshSave(), collection: Object.fromEntries(starters.map(id => [id, 1])) };
+  for (const reaction of reactions) {
+    assert.ok(availableReactions(state.collection).includes(reaction), reaction.name);
+    assert.equal(runExperiment(state, reaction.id, []), state);
+    state = runExperiment(state, reaction.id, requiredCards(reaction));
+    assert.equal(state.completedReactions[reaction.id], true);
+    assert.ok(reaction.products.every(([id]) => state.collection[id]));
+  }
+  assert.equal(state.firstSources[goldCardId], goldReactionId);
+  assert.equal(state.collection[goldCardId], 1);
+  assert.equal(state.awards["rare-UR"], goldCardId);
+  assert.ok(starters.every(id => state.collection[id] === 1));
+  assert.equal(state.basicOpened, 0);
+  assert.equal(state.familyStock, 0);
+});
+
+test("legacy collections unlock reactions and experiment writes are atomic alongside pending packs", () => {
+  const storage = memoryStorage();
+  const { firstSources, completedReactions, ...legacy } = freshSave();
+  legacy.collection = { 201: 1, 303: 2, 309: 1, 310: 4 };
+  legacy.pending = { id: 307, kind: "basic" };
+  storage.setItem(saveKey, JSON.stringify(legacy));
+  const store = createStore(storage);
+  const oldSave = store.load();
+  assert.deepEqual(availableReactions(oldSave.collection).map(item => item.id), [1]);
+  assert.equal(store.experiment(oldSave, 2, [303, 309, 307]).applied, false);
+
+  const withIron = store.reveal(oldSave).state;
+  assert.deepEqual(availableReactions(withIron.collection, 307).map(item => item.id), [2]);
+  assert.equal(withIron.firstSources[307], "basic");
+  assert.equal(store.experiment(withIron, 2, [303, 309]).applied, false);
+  assert.equal(store.experiment(withIron, 2, [303, 309, 309]).applied, false);
+  const pending = store.prepare(withIron, "basic").state;
+  const write = storage.setItem;
+  storage.setItem = () => { throw new Error("quota exceeded"); };
+  assert.throws(() => store.experiment(pending, 2, [303, 309, 307]), /quota exceeded/);
+  assert.deepEqual(store.load(), pending);
+  storage.setItem = write;
+  const firstRun = store.experiment(pending, 2, [303, 309, 307]).state;
+  assert.equal(firstRun.firstSources[311], 2);
+  assert.deepEqual(firstRun.pending, pending.pending);
+  assert.equal(store.experiment(pending, 2, [303, 309, 307]).applied, false);
+  assert.deepEqual(store.experiment(firstRun, 2, [303, 309, 307]).state, firstRun);
+});
+
+test("drawing gold does not finish the main quest and its first source stays the pack", () => {
+  const state = { ...freshSave(), collection: { 326: 1, 328: 1 } };
+  const packed = revealPack({ ...state, pending: { id: goldCardId, kind: "basic" } });
+  assert.equal(packed.completedReactions[goldReactionId], undefined);
+  const made = runExperiment(packed, goldReactionId, [326, 328]);
+  assert.equal(made.completedReactions[goldReactionId], true);
+  assert.equal(made.firstSources[goldCardId], "basic");
+  assert.equal(made.collection[goldCardId], 1);
+  assert.equal(made.collection[330], 1);
 });

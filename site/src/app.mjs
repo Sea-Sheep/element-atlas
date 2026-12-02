@@ -1,11 +1,11 @@
-import { packs, rarities, rewardEvery } from "../data/atlas.mjs";
-import { goldCardId } from "../data/lab.mjs";
-import { byId, cards, esterGoals, prettyFormula, rarityChance } from "./catalog.mjs";
+import { freePackId, packs, packQualities, rarities, rewardEvery } from "../data/atlas.mjs";
+import { byId, cards, categories, esterGoals, newCardChance, pools, prettyFormula, rarityChance } from "./catalog.mjs";
 import { canOpen, createStore, freshSave, ownedCards, saveKey } from "./game.mjs";
 import { drawPackPattern, drawStructure, structureLabel } from "./diagrams.mjs";
 import { initSettings, playRevealSound, prepareRevealSound } from "./settings.mjs";
-import { reactionsById } from "./lab.mjs";
+import { reactionsById, requiredCards } from "./lab.mjs";
 import { initLab } from "./lab-view.mjs";
+import { levelFor, levelOdds, levelSize, rewardPacks } from "./progression.mjs";
 
 const get = id => document.getElementById(id);
 const put = (id, value) => { get(id).textContent = value; };
@@ -24,7 +24,7 @@ const achievementNames = {
 
 let store;
 let state = freshSave();
-let selected = "basic";
+let selected = freePackId;
 let showResult = false;
 let busy = false;
 let revealTimer;
@@ -32,6 +32,16 @@ let noticeTimer;
 let revealAnimation = false;
 let drag;
 let blockSealClick = false;
+let atlasPage = 0;
+const atlasPageSize = 24;
+const labMaterials = new Set([...reactionsById.values()].flatMap(requiredCards));
+const diagrams = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    drawStructure(entry.target, byId.get(Number(entry.target.dataset.diagram)));
+    diagrams.unobserve(entry.target);
+  }
+}, { rootMargin: "120px" });
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -40,33 +50,27 @@ function element(tag, className, content) {
   return node;
 }
 
-function makeDiagram(card) {
-  if (card.id === goldCardId) {
-    const art = element("div", "diagram gold-art");
-    art.setAttribute("role", "img");
-    art.setAttribute("aria-label", "金锭");
-    art.append(element("span", "gold-ingot"), element("span", "gold-powder"));
-    return art;
-  }
-  if (!card.atoms && card.family !== "ester") {
-    return element("div", "diagram formula-art", prettyFormula(card.formula));
-  }
+function makeDiagram(card, lazy = false) {
   const canvas = element("canvas", "diagram");
   canvas.width = 400;
   canvas.height = 142;
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", structureLabel(card));
-  drawStructure(canvas, card);
+  if (lazy) {
+    canvas.dataset.diagram = card.id;
+    diagrams.observe(canvas);
+  } else drawStructure(canvas, card);
   return canvas;
 }
 
-function fillCard(node, card, badge, count) {
+function fillCard(node, card, badge, count, thumbnail = false) {
   node.dataset.rarity = card.rarity;
   const tags = element("div", "card-tags");
   tags.append(element("span", "rarity", card.rarity), element("span", "card-state", badge));
   const heading = element("div", "specimen-heading");
   heading.append(element("h4", "", card.name), element("p", "formula", prettyFormula(card.formula)));
-  node.replaceChildren(tags, heading, makeDiagram(card), element("p", "description", card.description));
+  node.replaceChildren(tags, heading, makeDiagram(card, thumbnail));
+  if (!thumbnail) node.append(element("p", "description", card.description));
   if (count !== undefined) node.append(element("span", "card-count", `持有 ${count} 张`));
 }
 
@@ -89,52 +93,117 @@ function updateStats() {
   put("nav-count", `${unique}/${cards.length}`);
   put("heading-count", `基础包累计 ${state.basicOpened} 包`);
   put("atlas-count", `已发现 ${unique} / ${cards.length} 种`);
-  put("family-stock", `${state.familyStock} 包`);
   put("reward-count", `${progress} / ${rewardEvery}`);
   get("reward-progress").max = rewardEvery;
   get("reward-progress").value = progress;
-  put("reward-note", `再开 ${rewardEvery - progress} 个基础包，获得 1 个家族包`);
+  put("reward-note", `再开 ${rewardEvery - progress} 个基础包，获得 1 个酯类包`);
+  put("collection-level", `${levelFor(state.experience)} 级`);
+  get("level-progress").value = state.experience % levelSize;
+  put("level-experience", `${state.experience % levelSize} / ${levelSize} 经验`);
   put("unique-count", unique);
   put("total-count", total);
 }
 
 function renderOpening() {
-  if (!state.pending && !canOpen(state, selected)) selected = "basic";
+  if (!state.pending && !canOpen(state, selected)) selected = freePackId;
   const kind = state.pending?.kind ?? selected;
   const lastCard = showResult && !state.pending && byId.get(state.last?.id);
   stage.classList.toggle("is-opening", revealAnimation);
-  stage.dataset.pack = kind;
+  stage.dataset.quality = packs[kind].quality;
   pack.hidden = Boolean(lastCard);
   result.hidden = !lastCard;
   get("pack-hint").hidden = Boolean(lastCard);
   put("stage-status", lastCard ? "已揭晓" : state.pending ? "待揭晓" : "待开启");
   put("pack-name", packs[kind].name);
   put("pack-hint", state.pending ? "揭晓已抽中的卡片" : "向右拖动封口");
-  put("action-label", state.pending ? (revealAnimation ? "跳过动效" : "继续揭晓") : lastCard ? "下一包" : `开启${packs[kind].name}`);
+  put("action-label", state.pending ? (revealAnimation ? "跳过动效" : "继续揭晓") :
+    kind === freePackId ? "免费开基础包" : `开启${packs[kind].name}`);
   primary.disabled = !store;
   seal.disabled = !store;
-  for (const name of Object.keys(packs)) {
-    const button = get(`${name}-pack`);
-    button.disabled = !store || Boolean(state.pending) || !canOpen(state, name);
-    button.setAttribute("aria-pressed", String(name === kind));
-  }
+  get("free-pack").hidden = Boolean(state.pending) || kind === freePackId;
+  renderInventory(kind);
   if (lastCard) {
     fillCard(result, lastCard, state.last.first ? "新发现" : "重复获得", state.collection[lastCard.id]);
-    result.append(experimentLink(lastCard));
+    if (state.last.gained) result.append(element("p", "card-state", rewardText(state.last.gained, state.last.rewards)));
+    if (labMaterials.has(lastCard.id)) result.append(experimentLink(lastCard));
+  }
+  if (get("pack-odds").open) renderPackOdds();
+  if (get("level-odds").open) renderLevelOdds();
+}
+
+function renderInventory(kind) {
+  const options = get("pack-options");
+  const focused = options.contains(document.activeElement) ? document.activeElement.id : null;
+  const owned = Object.values(packs).filter(pack => state.stock[pack.packId] > 0);
+  get("inventory").hidden = !owned.length;
+  options.replaceChildren(...owned.map(item => {
+    const id = item.packId;
+    const row = element("div", "inventory-row");
+    const button = element("button", "pack-option");
+    button.id = `pack-select-${id}`;
+    button.type = "button";
+    button.disabled = !store || Boolean(state.pending);
+    button.setAttribute("aria-pressed", String(id === kind));
+    button.append(element("span", "option-name", item.name),
+      element("span", "stock", `${packQualities[item.quality].name} · ${state.stock[id]} 包`));
+    button.addEventListener("click", () => {
+      if (busy || state.pending || !canOpen(state, id)) return;
+      selected = id;
+      showResult = false;
+      renderOpening();
+    });
+    const detail = element("button", "odds-help", "?");
+    detail.id = `pack-detail-${id}`;
+    detail.type = "button";
+    detail.setAttribute("aria-label", `查看${item.name}详情`);
+    detail.addEventListener("click", () => openPackOdds(id));
+    row.append(button, detail);
+    return row;
+  }));
+  if (focused) {
+    const target = get(focused);
+    (target && !target.disabled ? target : primary).focus({ preventScroll: true });
   }
 }
 
 function renderAtlas() {
   const grid = get("atlas-cards");
-  grid.replaceChildren(...cards.map(card => {
+  for (const canvas of grid.querySelectorAll("canvas")) diagrams.unobserve(canvas);
+  const category = get("atlas-category").value;
+  const ownership = get("atlas-ownership").value;
+  const filtered = cards.filter(card => (!category || card.category === category) &&
+    (!ownership || Boolean(state.collection[card.id]) === (ownership === "owned")));
+  const pages = Math.max(1, Math.ceil(filtered.length / atlasPageSize));
+  atlasPage = Math.min(atlasPage, pages - 1);
+  const offset = atlasPage * atlasPageSize;
+  put("atlas-page", `${atlasPage + 1} / ${pages} 页 · ${filtered.length} 种`);
+  get("atlas-prev").disabled = atlasPage === 0;
+  get("atlas-next").disabled = atlasPage + 1 === pages;
+  grid.replaceChildren(...filtered.slice(offset, offset + atlasPageSize).map(card => {
     const count = state.collection[card.id];
     const node = element("article", count ? "specimen" : "specimen locked");
     if (count) {
-      fillCard(node, card, "已收藏", count);
+      fillCard(node, card, "已收藏", count, true);
       const source = state.firstSources[card.id];
       const sourceName = packs[source]?.name ?? reactionsById.get(source)?.name;
       if (sourceName) node.append(element("span", "card-state", `首次发现 · ${sourceName}`));
-      node.append(experimentLink(card));
+      const detail = element("button", "text-button card-experiments", "物质详情");
+      detail.type = "button";
+      detail.addEventListener("click", () => {
+        fillCard(get("detail-card"), card, categories[card.category], state.collection[card.id]);
+        if (card.aliases.length) get("detail-card").append(element("p", "card-state", `别名 · ${card.aliases.join("、")}`));
+        get("detail-card").append(element("p", "card-state", `CAS ${card.cas}`));
+        for (const source of [card.source, card.nameSource].filter(Boolean)) {
+          const link = element("a", "card-state", source.name);
+          link.href = source.url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          get("detail-card").append(link);
+        }
+        get("card-detail").showModal();
+      });
+      node.append(detail);
+      if (labMaterials.has(card.id)) node.append(experimentLink(card));
     } else {
       node.dataset.rarity = card.rarity;
       node.append(element("span", "rarity", card.rarity), element("span", "locked-symbol", "?"), element("h4", "", "未发现"));
@@ -165,7 +234,7 @@ function renderAtlas() {
       }
     } else if (key.startsWith("ester-")) {
       const goal = Number(key.split("-")[1]);
-      item.append(element("p", "", `${Math.min(esterCount, goal)} / ${goal} 种 · 家族包 ×1`));
+      item.append(element("p", "", `${Math.min(esterCount, goal)} / ${goal} 种 · 酯类包 ×1`));
     } else {
       const card = byId.get(value);
       item.append(element("p", "", card ? `1 / 1 · ${card.name}` : "0 / 1 种"));
@@ -198,7 +267,7 @@ function storageError(message) {
 }
 
 function withSaveLock(change) {
-  return navigator.locks ? navigator.locks.request(saveKey, change) : change();
+  return navigator.locks.request(saveKey, change);
 }
 
 function syncState(next) {
@@ -210,11 +279,16 @@ function syncState(next) {
 function showNotice(last) {
   clearTimeout(noticeTimer);
   const messages = last.earned.map(key => achievementNames[key]);
-  if (last.progressReward) messages.push(`进度补给 +${last.progressReward} 包`);
-  if (last.achievementRewards) messages.push(`成就奖励 +${last.achievementRewards} 包`);
+  if (last.progressReward) messages.push(`进度补给 · 酯类包 ×${last.progressReward}`);
+  if (last.achievementRewards) messages.push(`成就奖励 · 酯类包 ×${last.achievementRewards}`);
   put("notice-text", messages.join(" · "));
   get("notice").hidden = !messages.length;
   if (messages.length) noticeTimer = setTimeout(() => { get("notice").hidden = true; }, 4500);
+}
+
+function rewardText(gained, rewards) {
+  return [`经验 +${gained}`, ...Object.entries(rewards).map(([id, count]) =>
+    `${packQualities[packs[id].quality].name} · ${packs[id].name} ×${count}`)].join("　");
 }
 
 const lab = initLab({
@@ -236,7 +310,11 @@ const lab = initLab({
       else state = next;
       if (applied) playRevealSound();
       get("storage-error").hidden = true;
-      return applied;
+      if (!applied) return false;
+      const gained = next.experience - expected.experience;
+      const rewards = Object.fromEntries(Object.entries(next.stock)
+        .map(([id, count]) => [id, count - (expected.stock[id] ?? 0)]).filter(([, count]) => count > 0));
+      return rewardText(gained, rewards);
     } catch {
       storageError("暂时无法保存实验结果。请检查浏览器存储后重试。");
       return false;
@@ -339,14 +417,12 @@ function endDrag(event) {
 }
 
 for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) seal.addEventListener(type, endDrag);
-for (const kind of Object.keys(packs)) {
-  get(`${kind}-pack`).addEventListener("click", () => {
-    if (busy || state.pending || !canOpen(state, kind)) return;
-    selected = kind;
-    showResult = false;
-    renderOpening();
-  });
-}
+get("free-pack").addEventListener("click", () => {
+  if (busy || state.pending) return;
+  selected = freePackId;
+  primary.focus({ preventScroll: true });
+  activatePack();
+});
 for (const [view, button] of Object.entries(views)) {
   get(button).addEventListener("click", () => {
     if (view === "lab") lab.filter(undefined);
@@ -359,12 +435,12 @@ get("view-collection").addEventListener("click", () => {
 });
 get("dismiss").addEventListener("click", () => { get("notice").hidden = true; });
 
-window.addEventListener("storage", event => {
+window.addEventListener("storage", async event => {
   if (!store || (event.key !== saveKey && event.key !== null)) return;
   try {
     clearTimeout(revealTimer);
     revealAnimation = false;
-    syncState(store.load());
+    syncState(await withSaveLock(() => store.load()));
     render();
   } catch {
     storageError("无法读取当前存档。请检查浏览器存储后刷新页面。");
@@ -373,18 +449,64 @@ window.addEventListener("storage", event => {
 
 initSettings();
 const formatChance = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
-for (const rarity of rarities) {
-  const row = element("tr");
-  const heading = element("th", "", rarity);
-  heading.scope = "row";
-  row.append(heading, ...Object.keys(packs).map(kind => element("td", "", formatChance.format(rarityChance(kind, rarity)))));
-  get("odds-rows").append(row);
+const lookup = get("pack-lookup");
+for (const item of Object.values(packs)) lookup.add(new Option(item.name, item.packId));
+
+function renderPackOdds() {
+  const item = packs[lookup.value];
+  const total = pools[item.packId].reduce((sum, tier) => sum + tier.cards.length, 0);
+  put("pack-meta", `${packQualities[item.quality].name} · ${item.theme} · ${total} 种 · ${item.supply}`);
+  put("pack-discovery", `抽到新物质的概率 ${formatChance.format(newCardChance(item.packId, state.collection))}`);
+  get("odds-rows").replaceChildren(...rarities.map(rarity => {
+    const row = element("tr");
+    const heading = element("th", "", rarity);
+    heading.scope = "row";
+    row.append(heading, element("td", "", formatChance.format(rarityChance(item.packId, rarity))));
+    return row;
+  }));
 }
-get("open-odds").addEventListener("click", () => get("pack-odds").showModal());
+
+function openPackOdds(id) {
+  lookup.value = id;
+  renderPackOdds();
+  get("pack-odds").showModal();
+}
+
+function renderLevelOdds() {
+  const level = levelFor(state.experience) + 1;
+  put("next-level", `达到 ${level} 级时获得 1 个卡包`);
+  get("level-odds-list").replaceChildren(...Object.entries(levelOdds(level)).map(([quality, chance]) => {
+    const entry = element("li");
+    entry.append(element("strong", "", `${packQualities[quality].name} ${formatChance.format(chance / 100)}`),
+      element("span", "", rewardPacks[quality].map(item => item.name).join("、")));
+    return entry;
+  }));
+}
+
+lookup.addEventListener("change", renderPackOdds);
+get("open-odds").addEventListener("click", () => openPackOdds(state.pending?.kind ?? selected));
+get("open-level-odds").addEventListener("click", () => {
+  renderLevelOdds();
+  get("level-odds").showModal();
+});
+for (const [key, label] of Object.entries(categories)) get("atlas-category").add(new Option(label, key));
+for (const id of ["atlas-category", "atlas-ownership"]) {
+  get(id).addEventListener("change", () => {
+    atlasPage = 0;
+    renderAtlas();
+  });
+}
+for (const [id, step] of [["atlas-prev", -1], ["atlas-next", 1]]) {
+  get(id).addEventListener("click", () => {
+    atlasPage += step;
+    renderAtlas();
+    get("specimens-title").scrollIntoView({ block: "start" });
+  });
+}
 drawPackPattern(get("pack-pattern"));
 try {
   const localStore = createStore(localStorage);
-  syncState(localStore.load());
+  syncState(await withSaveLock(() => localStore.load()));
   store = localStore;
 } catch {
   storageError("无法读取存档。请检查浏览器是否允许此网站使用本地存储，再刷新页面。");

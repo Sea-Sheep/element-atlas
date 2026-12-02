@@ -107,26 +107,140 @@ async function readGameSave(page) {
 }
 
 async function checkOdds(page, touch) {
-  const trigger = page.getByRole('button', { name: '查看卡包稀有度出率' });
-  if (touch) await trigger.tap();
-  else await trigger.click();
-  const dialog = page.getByRole('dialog', { name: '稀有度出率' });
+  const action = touch ? 'tap' : 'click';
+  await page.locator('#open-odds')[action]();
+  const dialog = page.getByRole('dialog', { name: '卡包说明' });
   await dialog.waitFor();
-  assert.deepEqual(await dialog.locator('tbody tr').evaluateAll(rows =>
-    rows.map(row => Array.from(row.cells, cell => cell.textContent))), [
-    ['N', '56%', '66.67%'],
-    ['R', '28%', '33.33%'],
-    ['SR', '10%', '0%'],
-    ['SSR', '5%', '0%'],
-    ['UR', '1%', '0%'],
-  ]);
+  const odds = () => dialog.locator('tbody td').allTextContents();
+  assert.deepEqual(await odds(), ['56%', '28%', '10%', '5%', '1%']);
+  assert.match(await dialog.locator('#pack-meta').textContent(), /免费常驻/);
+  await dialog.locator('#pack-lookup').selectOption('esters');
+  assert.deepEqual(await odds(), ['66.67%', '33.33%', '0%', '0%', '0%']);
+  assert.match(await dialog.locator('#pack-meta').textContent(), /6 种/);
   assert.ok(await dialog.evaluate(element => {
     const { left, right } = element.getBoundingClientRect();
     return left >= 0 && right <= innerWidth && element.scrollWidth === element.clientWidth;
   }));
-  if (touch) await dialog.getByRole('button', { name: '关闭出率表' }).tap();
+  if (touch) await dialog.getByRole('button', { name: '关闭卡包说明' }).tap();
   else await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
+}
+
+async function checkStructure(canvas) {
+  await canvas.scrollIntoViewIfNeeded();
+  await canvas.evaluate(async node => {
+    const { width, height } = node;
+    const context = node.getContext('2d');
+    for (let attempt = 0; attempt < 120; attempt++) {
+      const pixels = context.getImageData(0, 0, width, height).data;
+      const painted = [];
+      for (let index = 3; index < pixels.length; index += 4) if (pixels[index]) painted.push((index - 3) / 4);
+      if (painted.length > 100) {
+        if (painted.some(index => index % width < 2 || index % width >= width - 2 ||
+            Math.floor(index / width) < 2 || Math.floor(index / width) >= height - 2)) {
+          throw new Error(`Structure extends to the canvas edge: ${node.getAttribute('aria-label')}`);
+        }
+        return;
+      }
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    throw new Error('Structure canvas remained blank');
+  });
+}
+
+async function checkCollectionExpansion(page, touch) {
+  const action = touch ? 'tap' : 'click';
+  // Pause between clicks only through app state conditions, so reduced-motion and animated paths both run.
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({
+    version: 2, collection: { 201: 1, 302: 1, 305: 1, 329: 1, 100422: 1 },
+    experience: 95, stock: {}, pending: null, basicOpened: 0, awards: {}, last: null,
+    firstSources: {}, completedReactions: {},
+  })), saveKey);
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.reload();
+  await page.locator('#primary:enabled').waitFor();
+  assert.equal(await page.locator('#inventory').isVisible(), false);
+  await page.locator('#open-level-odds')[action]();
+  const reward = page.getByRole('dialog', { name: '升级奖励' });
+  assert.equal(await reward.locator('#next-level').textContent(), '达到 2 级时获得 1 个卡包');
+  assert.deepEqual(await reward.locator('strong').allTextContents(), ['普通 70%', '精良 24%', '珍稀 5%', '典藏 1%']);
+  assert.match(await reward.locator('li').nth(1).textContent(), /金主线精选包/);
+  await reward.getByRole('button', { name: '关闭升级奖励' })[action]();
+  await page.locator('#primary')[action]();
+  await page.locator('#pack-select-esters').waitFor();
+  assert.equal(await page.locator('#collection-level').textContent(), '2 级');
+  assert.equal(await page.locator('#level-experience').textContent(), '0 / 100 经验');
+  assert.match(await page.locator('#result').textContent(), /经验 \+5.*酯类包 ×1/);
+  await page.locator('#pack-detail-esters')[action]();
+  assert.equal(await page.locator('#pack-lookup').inputValue(), 'esters');
+  assert.match(await page.locator('#pack-discovery').textContent(), /86\.67%/);
+  await page.getByRole('button', { name: '关闭卡包说明' })[action]();
+  await page.locator('#pack-select-esters')[action]();
+  assert.equal(await page.locator('#free-pack').isVisible(), true);
+  await page.locator('#primary')[action]();
+  await page.locator('#inventory').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#action-label').textContent(), '免费开基础包');
+  assert.equal(await page.locator('#result').isVisible(), true);
+  const save = await readGameSave(page);
+  assert.deepEqual(save.stock, {});
+  assert.equal(save.basicOpened, 1);
+  assert.equal(save.experience, 105);
+
+  await page.locator('#atlas-view')[action]();
+  assert.match(await page.locator('#atlas-page').textContent(), /^1 \/ \d+ 页 · 1\d{3} 种$/);
+  assert.equal(await page.locator('#atlas-cards article').count(), 24);
+  await page.locator('#atlas-next')[action]();
+  assert.match(await page.locator('#atlas-page').textContent(), /^2 \//);
+  await page.locator('#atlas-category').selectOption('element');
+  assert.match(await page.locator('#atlas-page').textContent(), /^1 \//);
+  await page.locator('#atlas-ownership').selectOption('owned');
+  assert.equal(await page.locator('#atlas-cards article').count(), 2);
+  await page.locator('#atlas-category').selectOption('');
+  for (const id of [201, 302, 305, 329, 100422]) {
+    await checkStructure(page.locator(`canvas[data-diagram="${id}"]`));
+  }
+  await page.locator('article').filter({ has: page.locator('canvas[data-diagram="100422"]') })
+    .getByRole('button', { name: '物质详情' })[action]();
+  await checkStructure(page.locator('#detail-card canvas'));
+  assert.match(await page.locator('#detail-card').textContent(), /CAS.*ChEBI:422.*中国现有化学物质名录/s);
+  await page.locator('#card-detail form button')[action]();
+  if (touch) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+}
+
+async function checkConcurrentReveal(browser, siteUrl) {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  try {
+    const first = await context.newPage();
+    const second = await context.newPage();
+    await openSite(first, siteUrl);
+    await first.evaluate(key => localStorage.setItem(key, JSON.stringify({
+      version: 1, collection: {}, pending: { kind: 'family', id: 101 },
+      basicOpened: 10, familyStock: 1, awards: {}, last: null,
+    })), saveKey);
+    await first.reload();
+    await openSite(second, siteUrl);
+    await first.locator('#primary:enabled').waitFor();
+    assert.equal(await first.locator('#action-label').textContent(), '继续揭晓');
+    assert.deepEqual((await readGameSave(second)).pending, { kind: 'esters', id: 101 });
+    await first.evaluate(key => new Promise(entered => {
+      navigator.locks.request(key, () => new Promise(release => {
+        window.releaseSaveLock = release;
+        entered();
+      }));
+    }), saveKey);
+    await Promise.all([first.locator('#primary').click(), second.locator('#primary').click()]);
+    await first.waitForFunction(async key => (await navigator.locks.query()).pending.filter(lock => lock.name === key).length >= 2, saveKey);
+    await first.evaluate(() => window.releaseSaveLock());
+    await Promise.all([revealedCard(first), revealedCard(second)]);
+    const saved = await readGameSave(first);
+    assert.equal(saved.version, 2);
+    assert.equal(saved.experience, 5);
+    assert.equal(saved.basicOpened, 10);
+    assert.deepEqual(saved.stock, {});
+    assert.deepEqual(saved.collection, { 101: 1 });
+  } finally {
+    await context.close();
+  }
 }
 
 async function checkDesktopLab(page) {
@@ -200,8 +314,7 @@ async function checkMobileLab(page) {
   await page.getByRole('heading', { name: '第一锭金 · 主线完成' }).waitFor();
   assert.equal(await page.locator('.lab-equation').textContent(), '2Na[AuCl₄] + 3H₂C₂O₄ → 2Au↓ + 6CO₂ + 2NaCl + 6HCl');
   assert.equal(await page.locator('[data-product="329"] small').textContent(), 'Au');
-  assert.equal(await page.locator('[data-product="329"] .gold-ingot').isVisible(), true);
-  assert.equal(await page.locator('[data-product="329"] .gold-powder').isVisible(), false);
+  await checkStructure(page.getByRole('img', { name: /金的结构图，面心立方晶胞/ }));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   const saved = await readGameSave(page);
   assert.equal(saved.collection[329], 1);
@@ -263,9 +376,11 @@ async function main() {
     await desktop.reload();
     assert.equal(await revealedCard(desktop), name);
     await desktop.locator('#atlas-view').click();
+    await desktop.locator('#atlas-ownership').selectOption('owned');
     await desktop.locator('#atlas-cards').getByText(name, { exact: true }).waitFor();
     await checkSettings(desktop, name, siteUrl);
     await checkDesktopLab(desktop);
+    await checkCollectionExpansion(desktop, false);
     assert.deepEqual(desktopErrors, []);
 
     const mobile = await browser.newPage({ ...devices['iPhone 13'], reducedMotion: 'reduce' });
@@ -287,9 +402,12 @@ async function main() {
     assert.equal(resultFits, true);
     await checkOdds(mobile, true);
     await checkMobileLab(mobile);
+    await checkCollectionExpansion(mobile, true);
     assert.deepEqual(mobileErrors, []);
+    await checkConcurrentReveal(browser, siteUrl);
 
-    console.log(JSON.stringify({ url, version, desktop: 'passed', mobileTouch: 'passed', odds: 'passed', settings: 'passed', lab: 'passed', resources }, null, 2));
+    console.log(JSON.stringify({ url, version, desktop: 'passed', mobileTouch: 'passed', odds: 'passed', settings: 'passed',
+      lab: 'passed', collection: 'passed', concurrentReveal: 'passed', resources }, null, 2));
   } finally {
     await browser.close();
   }

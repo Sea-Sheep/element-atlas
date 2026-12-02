@@ -11,20 +11,23 @@
 | 清空缓存 | 清理以 `element-atlas.cache.` 开头的 Cache Storage 缓存，并向网络重新请求当前页面及已加载的本项目资源，更新浏览器 HTTP 缓存。完成后重新打开页面即可使用刷新的资源。收藏、待揭晓卡、奖励、实验进度、偏好和其他站点数据均保留。 |
 | 更新日志 | 按新版本在前的顺序显示功能变更，标题旁显示当前运行版本。 |
 
-偏好保存在当前浏览器的 `element-atlas.settings.v1` 中，收藏仍使用 `element-atlas.packs.v1`。如果浏览器拒绝写入存储，偏好会在当前页面生效。刷新缓存需要能够访问站点，失败后可重试。
+偏好保存在当前浏览器的 `element-atlas.settings.v1` 中，收藏继续使用 `element-atlas.packs.v1` 键，内部数据格式升级为 v2。游戏在 HTTPS 或本机预览下使用 Web Locks 串行处理同站点标签页的存档读写。如果浏览器拒绝写入存储，偏好会在当前页面生效。刷新缓存需要能够访问站点，失败后可重试。
 
 ## 功能版本与构建号
 
 [`site/data/releases.mjs`](../site/data/releases.mjs) 的首条记录同时提供当前功能版本和最新更新日志。新增功能版本时，在顶部写入版本号及面向玩家的变更说明。
 
-使用本地静态服务器直接预览时，设置页显示功能版本，例如 `v0.4.0`。流水线自动把 `GITHUB_RUN_NUMBER` 写入发布产物的 `atlas-build` 元标签，显示为 `v0.4.0+build.42`。同一次 Actions 运行重跑时沿用原构建号。构建号写入仅发生在流水线工作目录，不产生版本回写提交。[GitHub Actions 变量说明](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
+使用本地静态服务器直接预览时，设置页显示功能版本，例如 `v0.5.0`。流水线自动把 `GITHUB_RUN_NUMBER` 写入发布产物的 `atlas-build` 元标签，显示为 `v0.5.0+build.42`。同一次 Actions 运行重跑时沿用原构建号。构建号写入仅发生在流水线工作目录，不产生版本回写提交。[GitHub Actions 变量说明](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
 
 ## 本地浏览器验收
 
 使用 Node.js 24 和 Python 3。在项目根目录启动预览。
 
 ```powershell
-python -m http.server 8000 --bind 127.0.0.1 --directory site
+$preview = Join-Path $env:TEMP ('element-atlas-preview-' + [guid]::NewGuid().ToString('n'))
+New-Item -ItemType Directory -Path $preview | Out-Null
+New-Item -ItemType Junction -Path (Join-Path $preview 'element-atlas') -Target (Resolve-Path site).Path | Out-Null
+python -m http.server 8000 --bind 127.0.0.1 --directory $preview
 ```
 
 另开一个 PowerShell 窗口运行测试。Playwright 依赖安装到临时目录。
@@ -34,12 +37,12 @@ $testTools = Join-Path $env:TEMP 'element-atlas-test-tools'
 npm install --prefix $testTools --no-save --no-package-lock playwright@1.65.2
 npm exec --prefix $testTools -- playwright install chromium
 $env:NODE_PATH = Join-Path $testTools 'node_modules'
-$env:PAGES_URL = 'http://127.0.0.1:8000/'
+$env:PAGES_URL = 'http://127.0.0.1:8000/element-atlas/'
 node --test tests/game.test.mjs
 node tests/pages-smoke.cjs
 ```
 
-测试覆盖桌面开包、两种卡包的出率表、揭晓前后刷新、图鉴、文字大小、音效试听与静音、偏好持久化、限定范围的缓存刷新，以及移动触控和窄屏下的特大文字。实验室验收覆盖按类型筛选配方、桌面拖放、催化剂要求、产物揭晓、图鉴来源、触控制金、减少动态效果和完成标记的刷新恢复。
+测试覆盖实际出率、等级奖励、卡包库存耗尽、揭晓前后刷新、旧档迁移与跨标签页同时揭晓。图鉴验收覆盖筛选、分页、来源和结构图加载。设置验收覆盖桌面与移动触控、窄屏特大文字、音效、偏好持久化和限定范围的缓存刷新。实验室验收覆盖按类型筛选配方、桌面拖放、催化剂要求、产物揭晓、触控制金和完成标记。
 
 ## GitHub Pages 流水线
 

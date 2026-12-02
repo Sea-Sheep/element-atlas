@@ -42,34 +42,47 @@
             <p id="pack-hint" class="pack-hint">向右拖动封口</p>
           </div>
           <div class="bench-actions">
-            <button id="primary" class="primary" type="button" disabled><span id="action-label">开启基础包</span><span aria-hidden="true">→</span></button>
+            <button id="primary" class="primary" type="button" disabled><span id="action-label">免费开基础包</span><span aria-hidden="true">→</span></button>
+            <button id="free-pack" class="settings-button" type="button" hidden>免费开基础包</button>
           </div>
         </section>
         <aside class="rail" aria-label="卡包与收藏进度">
           <section aria-labelledby="packs-title">
             <div class="row pack-heading">
               <h3 id="packs-title">卡包</h3>
-              <button id="open-odds" class="odds-help" type="button" aria-haspopup="dialog" aria-controls="pack-odds" aria-label="查看卡包稀有度出率" title="查看卡包稀有度出率"><span aria-hidden="true">?</span></button>
+              <button id="open-odds" class="text-button" type="button" aria-haspopup="dialog" aria-controls="pack-odds">卡包说明</button>
             </div>
             <dialog id="pack-odds" class="pack-odds" aria-labelledby="odds-title">
               <div class="row">
-                <h3 id="odds-title">稀有度出率</h3>
-                <form method="dialog"><button class="odds-help" aria-label="关闭出率表" title="关闭出率表" autofocus><span aria-hidden="true">×</span></button></form>
+                <h3 id="odds-title">卡包说明</h3>
+                <form method="dialog"><button class="odds-help" aria-label="关闭卡包说明" autofocus><span aria-hidden="true">×</span></button></form>
               </div>
+              <label for="pack-lookup">卡包</label>
+              <select id="pack-lookup"></select>
+              <p id="pack-meta"></p>
+              <p id="pack-discovery"></p>
               <table>
-                <thead><tr><th scope="col">稀有度</th><th scope="col">基础包</th><th scope="col">家族包</th></tr></thead>
+                <thead><tr><th scope="col">稀有度</th><th scope="col">实际出率</th></tr></thead>
                 <tbody id="odds-rows"></tbody>
               </table>
-              <p>同一稀有度内，各物质等概率抽取。</p>
             </dialog>
-            <div class="pack-options" role="group" aria-label="选择卡包">
-              <button id="basic-pack" class="pack-option" type="button" aria-pressed="true">
-                <span class="pack-icon" aria-hidden="true">▤</span><span class="option-name">基础包</span><span class="stock">常驻</span>
-              </button>
-              <button id="family-pack" class="pack-option" type="button" aria-pressed="false" disabled>
-                <span class="pack-icon" aria-hidden="true">▤</span><span class="option-name">家族包</span><span id="family-stock" class="stock">0 包</span>
-              </button>
+            <div id="inventory" hidden>
+              <h4>我的卡包</h4>
+              <div id="pack-options" class="pack-options" role="group" aria-label="选择库存卡包"></div>
             </div>
+          </section>
+          <section class="supply" aria-labelledby="level-title">
+            <div class="row"><h3 id="level-title">收藏等级 <span id="collection-level"></span></h3><button id="open-level-odds" class="text-button" type="button" aria-haspopup="dialog">升级奖励</button></div>
+            <progress id="level-progress" aria-labelledby="level-title" max="100"></progress>
+            <p id="level-experience"></p>
+            <dialog id="level-odds" class="pack-odds" aria-labelledby="level-odds-title">
+              <div class="row">
+                <h3 id="level-odds-title">升级奖励</h3>
+                <form method="dialog"><button class="odds-help" aria-label="关闭升级奖励" autofocus>×</button></form>
+              </div>
+              <p id="next-level"></p>
+              <ul id="level-odds-list"></ul>
+            </dialog>
           </section>
           <section class="supply" aria-labelledby="supply-title">
             <div class="row"><h3 id="supply-title">补给进度</h3><span id="reward-count"></span></div>
@@ -90,7 +103,19 @@
     <section id="atlas" aria-labelledby="atlas-title" hidden>
       <div class="page-heading"><h2 id="atlas-title">我的图鉴</h2><span id="atlas-count"></span></div>
       <div class="atlas-layout">
-        <section aria-labelledby="specimens-title"><h3 id="specimens-title">物质收藏</h3><div id="atlas-cards" class="atlas-grid"></div></section>
+        <section aria-labelledby="specimens-title">
+          <h3 id="specimens-title">物质收藏</h3>
+          <div class="atlas-controls">
+            <label>分类 <select id="atlas-category"><option value="">全部分类</option></select></label>
+            <label>收藏 <select id="atlas-ownership"><option value="">全部</option><option value="owned">已发现</option><option value="locked">未发现</option></select></label>
+          </div>
+          <div id="atlas-cards" class="atlas-grid"></div>
+          <div class="atlas-controls atlas-pagination">
+            <button id="atlas-prev" class="settings-button" type="button">上一页</button>
+            <span id="atlas-page" role="status"></span>
+            <button id="atlas-next" class="settings-button" type="button">下一页</button>
+          </div>
+        </section>
         <section aria-labelledby="awards-title"><h3 id="awards-title">成就</h3><div id="awards"></div></section>
       </div>
     </section>
@@ -152,6 +177,10 @@
     </section>
     <p id="storage-error" class="error" role="alert" hidden></p>
     <p id="announcement" class="sr-only" role="status"></p>
+    <dialog id="card-detail" class="pack-odds" aria-labelledby="card-detail-title">
+      <div class="row"><h3 id="card-detail-title">物质详情</h3><form method="dialog"><button class="odds-help" aria-label="关闭物质详情" autofocus>×</button></form></div>
+      <article id="detail-card" class="specimen"></article>
+    </dialog>
     <noscript><p class="error">请启用 JavaScript 后打开卡包。</p></noscript>
   </main>
 </body>

@@ -121,11 +121,13 @@ export function initLab({ element, makeDiagram, getState, openPacks, settle }) {
     const before = getState();
     const previous = new Set(availableReactions(before.collection).map(item => item.id));
     running = true;
-    const applied = await settle(reaction.id, [...placed]);
+    const reward = await settle(reaction.id, [...placed]);
+    const applied = Boolean(reward);
     running = false;
     if (applied) {
       const collection = getState().collection;
       result = {
+        reward,
         newCards: new Set(reaction.products.map(([id]) => id).filter(id => !before.collection[id] && collection[id])),
         next: availableReactions(collection).filter(item => !previous.has(item.id)),
         firstGold: reaction.id === goldReactionId && !before.completedReactions[goldReactionId],
@@ -194,7 +196,6 @@ export function initLab({ element, makeDiagram, getState, openPacks, settle }) {
     const materials = element("div", "lab-materials");
     materials.append(...requiredCards(reaction).map(material));
     tray.append(element("h4", "", "物质卡"), materials);
-    bench.classList.toggle("is-casting", animate && reaction.id === goldReactionId);
     bench.replaceChildren(header, diagram, board, tray);
 
     if (result) {
@@ -202,7 +203,7 @@ export function initLab({ element, makeDiagram, getState, openPacks, settle }) {
       summary.tabIndex = -1;
       summary.append(element("h4", "", result.firstGold ? "第一锭金 · 主线完成" : "实验完成"));
       const products = element("p", "sr-only", reaction.products.map(([id]) => byId.get(id).name).join("、"));
-      summary.append(products);
+      summary.append(products, element("p", "card-state", result.reward));
       if (reaction.id === 11) {
         const pair = element("div", "isomer-pair lab-carbon-pair");
         for (const id of [reaction.reactants[0][0], reaction.products[0][0]]) {

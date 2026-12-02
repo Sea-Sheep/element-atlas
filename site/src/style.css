@@ -57,7 +57,9 @@ main { padding-block: 37px 48px; }
 .stage-meta span:first-child::before { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--gold); content: ""; }
 .stage-meta span:last-child { font-size: 1.3125rem; }
 .pack { --foil: #e9c478; --foil-light: #f9e0a0; position: relative; display: flex; width: 203px; height: 273px; flex-direction: column; border-radius: 6px; color: #173c34; filter: drop-shadow(0 18px 14px #0c1d1b9c); }
-.stage[data-pack="family"] .pack { --foil: #a6cbc0; --foil-light: #d8eae0; }
+.stage[data-quality="fine"] .pack { --foil: #a6cbc0; --foil-light: #d8eae0; }
+.stage[data-quality="rare"] .pack { --foil: #b6afd1; --foil-light: #e6dff3; }
+.stage[data-quality="deluxe"] .pack { --foil: #dba9b1; --foil-light: #f8dfe2; }
 .pack-seal, .pack-face { border: 1px solid #715e3d70; background: linear-gradient(108deg, #452e241c, transparent 18%, #fffffd73 38%, transparent 63%, #725b311e 88%), var(--foil); }
 .pack-seal { position: relative; z-index: 1; flex: 0 0 43px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-inline: 15px; border-radius: 6px 6px 0 0; border-bottom: 1px dashed #5a684f; touch-action: none; cursor: grab; transform: translateX(var(--drag, 0px)); transition: transform 180ms ease-out, opacity 180ms ease-out; }
 .is-dragging .pack-seal { cursor: grabbing; transition: none; }
@@ -69,7 +71,7 @@ main { padding-block: 37px 48px; }
 .pack-face canvas { width: 151px; height: auto; margin: 4px 0 1px; opacity: .8; }
 .pack-face strong { font-size: 1.9375rem; line-height: 1.2; margin-bottom: 7px; }
 .pack-hint { position: absolute; inset: auto 0 29px; text-align: center; color: #d1e0d9; font-size: 0.8125rem; }
-.bench-actions { display: grid; place-items: center; min-height: 83px; padding: 12px 18px; border-top: 1px solid #54776b; }
+.bench-actions { display: grid; place-items: center; gap: 8px; min-height: 83px; padding: 12px 18px; border-top: 1px solid #54776b; }
 .primary { width: min(100%, 288px); min-height: 49px; padding: 0 17px; border: 1px solid #fcdd98; border-radius: 5px; background: var(--gold); color: #1f332c; font-weight: 800; }
 .primary:hover:enabled { background: #f9dea4; }
 .primary:disabled { opacity: .55; }
@@ -77,7 +79,7 @@ main { padding-block: 37px 48px; }
 .rail { display: grid; gap: 20px; }
 .rail > section { border-top: 1px solid #bdc9be; padding-top: 14px; }
 h3 { font-size: 1rem; }
-.pack-heading { justify-content: flex-start; gap: 3px; }
+.pack-heading { gap: 12px; }
 .odds-help { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--green); }
 .odds-help span { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid #93aa9c; border-radius: 50%; font: 700 .875rem/1 "IBM Plex Mono", Consolas, monospace; }
 .odds-help:hover span { border-color: var(--green); background: #e8eee6; }
@@ -89,12 +91,17 @@ h3 { font-size: 1rem; }
 .pack-odds tr > :first-child { text-align: start; }
 .pack-odds thead { background: #e8eee6; color: var(--green); }
 .pack-odds p { margin-top: 10px; color: var(--ink-muted); font-size: .8125rem; }
+.pack-odds select, .atlas-controls select { min-height: 38px; max-width: 100%; border: 1px solid #93aa9c; border-radius: 4px; background: var(--paper); color: inherit; font: inherit; }
+.pack-odds select { width: 100%; }
+#level-odds-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+#level-odds-list li { display: grid; gap: 3px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+#level-odds-list li span { color: var(--ink-muted); font-size: .8125rem; }
+#inventory { margin-top: 8px; }
 .pack-options { margin-top: 12px; display: grid; gap: 8px; }
-.pack-option { min-height: 52px; display: grid; grid-template-columns: 29px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); text-align: left; }
+.inventory-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 4px; }
+.pack-option { min-height: 52px; display: grid; gap: 3px; align-content: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); text-align: left; }
 .pack-option[aria-pressed="true"] { border-color: #527d6e; background: #e8eee6; }
 .pack-option:disabled:not([aria-pressed="true"]) { opacity: .65; }
-.pack-icon { display: grid; place-items: center; height: 29px; border-radius: 4px; background: #e9d4a3; color: #30544a; }
-#family-pack .pack-icon { background: #cde3d9; }
 .option-name { font-size: 0.875rem; font-weight: 650; }
 .stock, #reward-count { color: var(--ink-muted); font: 0.8125rem "IBM Plex Mono", Consolas, "Microsoft YaHei UI", monospace; white-space: nowrap; }
 .row { gap: 10px; }
@@ -125,14 +132,16 @@ h3 { font-size: 1rem; }
 @keyframes spectral-edge { 25% { box-shadow: -5px 0 18px #a2dfd5, 5px 0 18px #edacb6, 0 0 24px #f8d48f; } }
 .rarity { align-self: flex-start; display: inline-block; min-width: 30px; padding: 4px 6px; border-radius: 3px; background: var(--tint); font: 700 0.75rem/1 "IBM Plex Mono", Consolas, monospace; text-align: center; }
 .card-state, .card-count { color: var(--ink-muted); font-size: 0.75rem; }
-.specimen-heading h4 { font-size: 1.25rem; line-height: 1.15; }
+.specimen-heading h4 { font-size: 1.25rem; line-height: 1.15; overflow-wrap: anywhere; }
 .stage .specimen-heading h4 { font-size: 1.5625rem; }
-.formula { margin-top: 5px; font: 700 1.1875rem/1.05 "IBM Plex Mono", Consolas, monospace; color: #31564e; }
+.formula { margin-top: 5px; font: 700 1.1875rem/1.05 "IBM Plex Mono", Consolas, monospace; color: #31564e; overflow-wrap: anywhere; }
 .diagram { display: block; width: 100%; height: auto; background: linear-gradient(0deg, #a7c3b52c 1px, transparent 1px), var(--tint); background-size: 100% 13px; border-radius: 4px; }
 .description { font-size: 0.8125rem; line-height: 1.55; overflow-wrap: anywhere; }
 .card-count { margin-top: auto; }
 
 .atlas-layout > section > h3 { margin-bottom: 12px; }
+.atlas-controls, .pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-block: 10px; }
+.atlas-controls label, .pagination { font-size: .8125rem; }
 .atlas-grid { display: grid; gap: 11px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .atlas-grid .specimen { min-height: 218px; }
 .locked { color: #50645e; background: #ecefe7; border-color: #c0ccc3; }
@@ -148,11 +157,6 @@ h3 { font-size: 1rem; }
 .isomer-pair figcaption { margin-top: 5px; font-size: 0.75rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .card-experiments { align-self: flex-start; text-align: start; }
-.formula-art, .gold-art { display: grid; place-items: center; aspect-ratio: 400 / 142; }
-.formula-art { color: var(--green); font: 700 1.25rem "IBM Plex Mono", Consolas, monospace; }
-.gold-art { position: relative; background: #f3e8cc; }
-.gold-ingot { width: 53%; height: 56%; clip-path: polygon(15% 0, 85% 0, 100% 76%, 84% 100%, 16% 100%, 0 76%); background: linear-gradient(180deg, #fff3aa 0%, #ebbc53 72%, #926217 73%, #c18f30 100%); }
-.gold-powder { position: absolute; inset: 37% 22% 20%; display: none; background: radial-gradient(#67402c 1px, transparent 2px) 0 0 / 6px 5px, radial-gradient(#a56436 1px, transparent 2px) 1px 2px / 5px 7px; clip-path: ellipse(48% 43% at 50% 54%); }
 
 .lab-layout { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2.65fr); gap: 24px; align-items: start; }
 .lab-layout:has(#lab-types:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
@@ -194,10 +198,7 @@ h3 { font-size: 1rem; }
 .product-discovery { color: #7a5115; }
 .lab-product.is-revealing { animation: product-flip 460ms ease-out both; }
 @keyframes product-flip { from { transform: perspective(500px) rotateY(88deg); opacity: .35; } to { transform: none; opacity: 1; } }
-.is-casting .gold-powder { display: block; animation: show-powder 1600ms both; }
-.is-casting .gold-ingot { animation: cast-ingot 1600ms both; }
 @keyframes show-powder { 0%, 40% { opacity: 1; } 74%, 100% { opacity: 0; } }
-@keyframes cast-ingot { 0%, 40% { opacity: 0; transform: scale(.85); } 88%, 100% { opacity: 1; transform: scale(1); } }
 .lab-tray { display: grid; gap: 7px; }
 .lab-materials, .lab-result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lab-material { border: 1px solid #a2b4a8; background: var(--paper); font-weight: 650; }
@@ -256,8 +257,6 @@ h3 { font-size: 1rem; }
   .rail { gap: 15px; }
   .rail > section { padding-top: 10px; }
   .notice { order: -1; }
-  .pack-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pack-option { gap: 5px; padding-inline: 6px; grid-template-columns: 22px minmax(0, 1fr) auto; }
   .pack-icon { height: 22px; }
   .option-name, .stock { font-size: 0.75rem; }
   .atlas-grid .specimen { min-height: 194px; }
@@ -272,6 +271,5 @@ h3 { font-size: 1rem; }
 @media (prefers-reduced-motion: reduce) {
   .pack-seal { transition: none; }
   .stage .specimen, .stage .specimen:is([data-rarity="SR"], [data-rarity="SSR"], [data-rarity="UR"]) { animation: appear 90ms linear both; }
-  .lab-product.is-revealing, .is-casting .gold-ingot { animation: none; }
-  .is-casting .gold-powder { display: none; }
+  .lab-product.is-revealing { animation: none; }
 }

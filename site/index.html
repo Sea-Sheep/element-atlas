@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ee">
+  <title>元素图鉴</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <link rel="icon" href="data:,">
+  <script type="module" src="./src/app.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">⌬</span><h1>元素图鉴</h1></div>
+      <nav aria-label="页面">
+        <button id="open-view" type="button" aria-current="page">开包台</button>
+        <button id="atlas-view" type="button">图鉴 <span id="nav-count"></span></button>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="opening" aria-labelledby="opening-title">
+      <div class="page-heading"><h2 id="opening-title">开包台</h2><span id="heading-count"></span></div>
+      <div class="workbench">
+        <section class="bench" aria-label="试样袋与卡片">
+          <div id="stage" class="stage">
+            <div class="stage-meta"><span id="stage-status">待开启</span><span aria-hidden="true">⊹</span></div>
+            <div id="pack" class="pack">
+              <button id="seal" class="pack-seal" type="button" aria-label="打开封口" aria-describedby="pack-hint"><span class="seal-grip" aria-hidden="true"></span><span aria-hidden="true">→</span></button>
+              <div class="pack-face">
+                <span class="pack-caption">元素图鉴</span>
+                <canvas id="pack-pattern" width="360" height="200" aria-hidden="true"></canvas>
+                <strong id="pack-name">基础包</strong>
+                <span class="pack-caption">内含 1 张物质卡</span>
+              </div>
+            </div>
+            <article id="result" class="specimen" hidden></article>
+            <p id="pack-hint" class="pack-hint">向右拖动封口</p>
+          </div>
+          <div class="bench-actions">
+            <button id="primary" class="primary" type="button" disabled><span id="action-label">开启基础包</span><span aria-hidden="true">→</span></button>
+          </div>
+        </section>
+        <aside class="rail" aria-label="卡包与收藏进度">
+          <section aria-labelledby="packs-title">
+            <h3 id="packs-title">卡包</h3>
+            <div class="pack-options" role="group" aria-label="选择卡包">
+              <button id="basic-pack" class="pack-option" type="button" aria-pressed="true">
+                <span class="pack-icon" aria-hidden="true">▤</span><span class="option-name">基础包</span><span class="stock">常驻</span>
+              </button>
+              <button id="family-pack" class="pack-option" type="button" aria-pressed="false" disabled>
+                <span class="pack-icon" aria-hidden="true">▤</span><span class="option-name">家族包</span><span id="family-stock" class="stock">0 包</span>
+              </button>
+            </div>
+          </section>
+          <section class="supply" aria-labelledby="supply-title">
+            <div class="row"><h3 id="supply-title">补给进度</h3><span id="reward-count"></span></div>
+            <progress id="reward-progress" aria-labelledby="supply-title"></progress>
+            <p id="reward-note"></p>
+          </section>
+          <section class="collection-summary" aria-labelledby="collection-title">
+            <div class="row"><h3 id="collection-title">我的收藏</h3><button id="view-collection" class="text-button" type="button">查看图鉴 <span aria-hidden="true">↗</span></button></div>
+            <div class="metrics"><div><strong id="unique-count">0</strong><span>物质</span></div><div><strong id="total-count">0</strong><span>卡片</span></div></div>
+          </section>
+          <div id="notice" class="notice" hidden>
+            <p id="notice-text" role="status"></p>
+            <button id="dismiss" type="button" aria-label="关闭提示">×</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+    <section id="atlas" aria-labelledby="atlas-title" hidden>
+      <div class="page-heading"><h2 id="atlas-title">我的图鉴</h2><span id="atlas-count"></span></div>
+      <div class="atlas-layout">
+        <section aria-labelledby="specimens-title"><h3 id="specimens-title">物质收藏</h3><div id="atlas-cards" class="atlas-grid"></div></section>
+        <section aria-labelledby="awards-title"><h3 id="awards-title">成就</h3><div id="awards"></div></section>
+      </div>
+    </section>
+    <p id="storage-error" class="error" role="alert" hidden></p>
+    <p id="announcement" class="sr-only" role="status"></p>
+    <noscript><p class="error">请启用 JavaScript 后打开卡包。</p></noscript>
+  </main>
+</body>
+</html>

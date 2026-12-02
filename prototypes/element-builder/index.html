@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#173d37">
+<title>元素图鉴</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <header><h1>元素图鉴</h1><a href="#atlas">我的图鉴 ↓</a></header>
+  <section class="bench" aria-label="组合实验台">
+    <div class="sample">
+      <h2>组合实验台</h2>
+      <canvas id="drawing" width="600" height="300" aria-hidden="true"></canvas>
+      <output id="formula" aria-label="当前化学式"></output>
+      <p id="result" aria-live="polite"></p>
+    </div>
+    <div class="tools">
+      <h2>选择元素</h2>
+      <p>每点一次加入一个原子。先试试两个氢和一个氧。</p>
+      <div id="elements"></div>
+      <div class="actions"><button id="undo">撤回</button><button id="clear">清空</button></div>
+      <button id="discover">发现物质 →</button>
+    </div>
+  </section>
+  <section id="atlas"><div class="heading"><h2>我的图鉴</h2><span id="progress"></span></div><div id="cards"></div></section>
+</main>
+<script defer src="game.js"></script>
+</html>

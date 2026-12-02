@@ -15,6 +15,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       contents: read
       pages: write
@@ -30,3 +32,20 @@ jobs:
           path: site
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PAGES_URL: ${{ needs.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install browser test tools
+        run: |
+          npm install --no-save --no-package-lock playwright@1.65.2
+          npx playwright install --with-deps chromium
+      - name: Verify the published site
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 15 --output /dev/null "$PAGES_URL"
+          node tests/pages-smoke.cjs

@@ -58,4 +58,4 @@ site/                        Pages 发布目录
 
 工作流位于 [`.github/workflows/pages.yml`](../.github/workflows/pages.yml)。在仓库设置的 **Pages → Build and deployment → Source** 选择 **GitHub Actions**，将首版提交推送到 `main`，并在 Actions 查看部署结果。[GitHub Pages 工作流说明](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
-部署成功后，在 [项目站点](https://sea-sheep.github.io/element-atlas/) 复测首屏资源加载、开包、图鉴和刷新恢复，记录压缩后的线上传输量。
+发布工作流的 `verify` 作业会访问 [项目站点](https://sea-sheep.github.io/element-atlas/)，验证首屏资源、桌面开包、揭晓前后刷新、图鉴收藏和移动触控开包。首屏资源的压缩响应体与传输字节数可在该作业的 `Verify the published site` 步骤日志中查看。

@@ -92,21 +92,3 @@ export function structureLabel(card) {
   if (card.family === "ester") return `${card.name}的结构图，酯基连接含 ${card.acid} 个碳的酸侧与含 ${card.alcohol} 个碳的醇侧`;
   return `${card.name}的结构图，${card.label}`;
 }
-
-export function drawPackPattern(canvas) {
-  const context = canvas.getContext("2d");
-  context.translate(180, 100);
-  context.strokeStyle = "#16443d";
-  context.lineWidth = 3;
-  const points = [[-123, 23], [-72, -12], [-21, 23], [30, -12], [81, 23], [132, -12]];
-  for (let i = 1; i < points.length; i += 1) line(context, ...points[i - 1], ...points[i]);
-  line(context, -21, 23, -21, 65);
-  line(context, 30, -12, 30, -57);
-  line(context, 37, -12, 37, -54);
-  context.fillStyle = "#16443d";
-  for (const [x, y] of [...points, [-21, 65], [33.5, -57]]) {
-    context.beginPath();
-    context.arc(x, y, 5, 0, 2 * Math.PI);
-    context.fill();
-  }
-}

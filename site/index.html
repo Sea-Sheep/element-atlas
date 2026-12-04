@@ -7,6 +7,7 @@
   <meta name="atlas-build" content="">
   <title>元素图鉴</title>
   <link rel="stylesheet" href="./src/style.css">
+  <link rel="stylesheet" href="./src/opening.css">
   <link rel="icon" href="data:,">
   <script type="module" src="./src/app.mjs"></script>
 </head>
@@ -14,75 +15,51 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <div class="brand"><span class="brand-mark" aria-hidden="true">⌬</span><h1>元素图鉴</h1></div>
-      <nav aria-label="页面">
-        <button id="open-view" type="button" aria-current="page">开包台</button>
-        <button id="atlas-view" type="button">图鉴 <span id="nav-count"></span></button>
-        <button id="lab-view" type="button">实验室</button>
-        <button id="settings-view" type="button">设置</button>
-      </nav>
     </div>
   </header>
   <main class="shell">
     <section id="opening" aria-labelledby="opening-title">
-      <div class="page-heading"><h2 id="opening-title">开包台</h2><span id="heading-count"></span></div>
-      <div class="workbench">
-        <section class="bench" aria-label="试样袋与卡片">
+      <div id="pack-screen">
+        <header class="opening-intro">
+          <h2 id="opening-title">元素图鉴</h2>
+          <section class="supply" aria-labelledby="level-title">
+            <div class="row"><h3 id="level-title">Lv. <span id="collection-level"></span><span id="level-experience"></span></h3><button id="open-level-odds" class="text-button" type="button" aria-haspopup="dialog">奖励概率</button></div>
+            <progress id="level-progress" aria-labelledby="level-title" max="100"></progress>
+          </section>
+        </header>
+        <section class="bench" aria-label="开包台">
           <div id="stage" class="stage">
-            <div class="stage-meta"><span id="stage-status">待开启</span><span aria-hidden="true">⊹</span></div>
+            <div class="pack-shadow" aria-hidden="true"></div>
             <div id="pack" class="pack">
-              <button id="seal" class="pack-seal" type="button" aria-label="打开封口" aria-describedby="pack-hint"><span class="seal-grip" aria-hidden="true"></span><span aria-hidden="true">→</span></button>
-              <div class="pack-face">
-                <span class="pack-caption">元素图鉴</span>
-                <canvas id="pack-pattern" width="360" height="200" aria-hidden="true"></canvas>
-                <strong id="pack-name">基础包</strong>
-                <span class="pack-caption">内含 1 张物质卡</span>
-              </div>
+              <button id="primary" type="button" disabled>
+                <span class="pack-film" aria-hidden="true">
+                  <span class="pack-top"></span>
+                  <span class="pack-face">
+                    <span class="pack-caption">元素图鉴</span>
+                    <canvas id="pack-pattern" width="360" height="200"></canvas>
+                    <strong id="pack-name">基础包</strong>
+                    <span id="pack-formula" class="pack-formula"></span>
+                  </span>
+                  <span class="tear-line"><i></i></span>
+                </span>
+                <span id="action-label" class="sr-only">免费开基础包</span>
+              </button>
+              <canvas id="tear-particles" aria-hidden="true"></canvas>
             </div>
-            <article id="result" class="specimen" hidden></article>
-            <p id="pack-hint" class="pack-hint">向右拖动封口</p>
-          </div>
-          <div class="bench-actions">
-            <button id="primary" class="primary" type="button" disabled><span id="action-label">免费开基础包</span><span aria-hidden="true">→</span></button>
-            <button id="free-pack" class="settings-button" type="button" hidden>免费开基础包</button>
           </div>
         </section>
         <aside class="rail" aria-label="卡包与收藏进度">
-          <section aria-labelledby="packs-title">
+          <section class="pack-tray" aria-labelledby="packs-title">
             <div class="row pack-heading">
               <h3 id="packs-title">卡包</h3>
               <button id="open-odds" class="text-button" type="button" aria-haspopup="dialog" aria-controls="pack-odds">卡包说明</button>
             </div>
-            <dialog id="pack-odds" class="pack-odds" aria-labelledby="odds-title">
-              <div class="row">
-                <h3 id="odds-title">卡包说明</h3>
-                <form method="dialog"><button class="odds-help" aria-label="关闭卡包说明" autofocus><span aria-hidden="true">×</span></button></form>
+            <div class="inventory-tray">
+              <button id="free-pack" class="pack-option" type="button"><span class="option-name">基础包</span><span class="stock">免费</span></button>
+              <div id="inventory" hidden>
+                <div id="pack-options" class="pack-options" role="group" aria-label="选择库存卡包"></div>
               </div>
-              <label for="pack-lookup">卡包</label>
-              <select id="pack-lookup"></select>
-              <p id="pack-meta"></p>
-              <p id="pack-discovery"></p>
-              <table>
-                <thead><tr><th scope="col">稀有度</th><th scope="col">实际出率</th></tr></thead>
-                <tbody id="odds-rows"></tbody>
-              </table>
-            </dialog>
-            <div id="inventory" hidden>
-              <h4>我的卡包</h4>
-              <div id="pack-options" class="pack-options" role="group" aria-label="选择库存卡包"></div>
             </div>
-          </section>
-          <section class="supply" aria-labelledby="level-title">
-            <div class="row"><h3 id="level-title">收藏等级 <span id="collection-level"></span></h3><button id="open-level-odds" class="text-button" type="button" aria-haspopup="dialog">升级奖励</button></div>
-            <progress id="level-progress" aria-labelledby="level-title" max="100"></progress>
-            <p id="level-experience"></p>
-            <dialog id="level-odds" class="pack-odds" aria-labelledby="level-odds-title">
-              <div class="row">
-                <h3 id="level-odds-title">升级奖励</h3>
-                <form method="dialog"><button class="odds-help" aria-label="关闭升级奖励" autofocus>×</button></form>
-              </div>
-              <p id="next-level"></p>
-              <ul id="level-odds-list"></ul>
-            </dialog>
           </section>
           <section class="supply" aria-labelledby="supply-title">
             <div class="row"><h3 id="supply-title">补给进度</h3><span id="reward-count"></span></div>
@@ -93,12 +70,42 @@
             <div class="row"><h3 id="collection-title">我的收藏</h3><button id="view-collection" class="text-button" type="button">查看图鉴 <span aria-hidden="true">↗</span></button></div>
             <div class="metrics"><div><strong id="unique-count">0</strong><span>物质</span></div><div><strong id="total-count">0</strong><span>卡片</span></div></div>
           </section>
-          <div id="notice" class="notice" hidden>
-            <p id="notice-text" role="status"></p>
-            <button id="dismiss" type="button" aria-label="关闭提示">×</button>
-          </div>
         </aside>
       </div>
+      <section id="result-screen" aria-label="开包结果" hidden>
+        <div class="result-bar"><button id="result-back" class="text-button" type="button">← 返回开包</button><span id="heading-count"></span></div>
+        <div id="card-stage" class="card-stage">
+          <div id="reveal-effects" aria-hidden="true"></div>
+          <article id="result" class="specimen" hidden></article>
+        </div>
+        <button id="next-pack" class="primary" type="button" hidden><span>下一包</span><span aria-hidden="true">→</span></button>
+      </section>
+      <dialog id="pack-odds" class="pack-odds" aria-labelledby="odds-title">
+        <div class="row">
+          <h3 id="odds-title">卡包说明</h3>
+          <form method="dialog"><button class="odds-help" aria-label="关闭卡包说明" autofocus><span aria-hidden="true">×</span></button></form>
+        </div>
+        <label for="pack-lookup">卡包</label>
+        <select id="pack-lookup"></select>
+        <p id="pack-meta"></p>
+        <p id="pack-acquisition"></p>
+        <p id="pack-discovery"></p>
+        <table>
+          <thead><tr><th scope="col">稀有度</th><th scope="col">包内出率</th></tr></thead>
+          <tbody id="odds-rows"></tbody>
+        </table>
+      </dialog>
+      <dialog id="level-odds" class="pack-odds" aria-labelledby="level-odds-title">
+        <div class="row">
+          <h3 id="level-odds-title">等级奖励</h3>
+          <form method="dialog"><button class="odds-help" aria-label="关闭等级奖励" autofocus>×</button></form>
+        </div>
+        <p id="next-level"></p>
+        <table>
+          <thead><tr><th scope="col">卡包</th><th scope="col">十包补给</th><th scope="col">下一级奖励</th></tr></thead>
+          <tbody id="level-odds-list"></tbody>
+        </table>
+      </dialog>
     </section>
     <section id="atlas" aria-labelledby="atlas-title" hidden>
       <div class="page-heading"><h2 id="atlas-title">我的图鉴</h2><span id="atlas-count"></span></div>
@@ -120,7 +127,7 @@
       </div>
     </section>
     <section id="lab" aria-labelledby="lab-title" hidden>
-      <div class="page-heading"><h2 id="lab-title">实验室</h2><span id="lab-quest" role="status"></span></div>
+      <div class="page-heading"><h2 id="lab-title">实验室</h2></div>
       <div class="lab-layout">
         <section class="lab-list" aria-labelledby="lab-list-title">
           <div class="row lab-list-heading">
@@ -183,5 +190,11 @@
     </dialog>
     <noscript><p class="error">请启用 JavaScript 后打开卡包。</p></noscript>
   </main>
+  <nav class="bottom-nav" aria-label="页面">
+    <button id="open-view" type="button" aria-current="page">开包台</button>
+    <button id="atlas-view" type="button">图鉴 <span id="nav-count"></span></button>
+    <button id="lab-view" type="button">实验室</button>
+    <button id="settings-view" type="button">设置</button>
+  </nav>
 </body>
 </html>

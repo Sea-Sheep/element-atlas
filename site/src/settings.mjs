@@ -26,21 +26,26 @@ export function prepareRevealSound() {
   }
 }
 
-export function playRevealSound() {
+export function playRevealSound(cue) {
   if (!preferences.volume || audio?.state !== "running") return;
   try {
     const start = audio.currentTime;
     const tone = audio.createOscillator();
     const gain = audio.createGain();
+    const [from, to, duration, volume] = {
+      flip: [440, 659.25, .16, .0013],
+      impact: [523.25, 783.99, .26, .0018],
+      pulse: [164.81, 130.81, .22, .002],
+    }[cue] ?? [523.25, 783.99, .26, .0018];
     tone.type = "sine";
-    tone.frequency.setValueAtTime(523.25, start);
-    tone.frequency.setValueAtTime(783.99, start + 0.08);
+    tone.frequency.setValueAtTime(from, start);
+    tone.frequency.setValueAtTime(to, start + .08);
     gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(preferences.volume * 0.0018, start + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
+    gain.gain.linearRampToValueAtTime(preferences.volume * volume, start + .02);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + duration - .01);
     tone.connect(gain).connect(audio.destination);
     tone.start(start);
-    tone.stop(start + 0.26);
+    tone.stop(start + duration);
   } catch {
     // Playback failure must leave the game usable.
   }

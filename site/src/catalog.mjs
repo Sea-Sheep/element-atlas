@@ -26,6 +26,35 @@ const legacyAliases = { 301: ["三氯化金"], 302: ["岩盐"], 306: ["八硫"],
   313: ["熟石灰"], 315: ["小苏打"], 317: ["纯碱"], 318: ["烧碱"], 326: ["乙二酸"] };
 const inventoryUrl = "https://www.mee.gov.cn/gkml/hbb/bgg/201301/t20130131_245810.htm";
 
+// Verified carboxylic esters, including lactones, and salts from the existing catalog.
+const esterChebi = new Set([3245, 4893, 17915, 31328, 31571, 31725, 31726, 34288, 34840, 42639,
+  46916, 48569, 50569, 51928, 52342, 73689, 77699, 83221, 87303, 88514, 88764, 89828, 131412]);
+const saltChebi = new Set([30808, 30812, 34887, 49464, 49553, 53472, 63041, 231515]);
+const nonSaltChebi = new Set([38902, 81908, 88321]); // Fluoroboric acid and two oxides.
+
+const newThemeRows = [
+  [86903, "121-98-2", "DDIZAANNODHTRB-UHFFFAOYSA-N", "对甲氧基苯甲酸甲酯", ["methyl p-anisate"],
+    "C9H10O3", "oxygen", ["ester"], "SR", null, null, false,
+    [["C",-25,14],["C",0,0],["C",25,14],["C",25,43],["C",0,57],["C",-25,43],
+      ["O",0,80],["CH₃",22,93],["C",0,-26],["O",-22,-39],["O",22,-39],["CH₃",44,-26]],
+    [[0,1,1.5],[1,2,1.5],[2,3,1.5],[3,4,1.5],[4,5,1.5],[5,0,1.5],
+      [4,6,1],[6,7,1],[1,8,1],[8,9,2],[8,10,1],[10,11,1]]],
+  [31832, "119-36-8", "OSWPMRLSEDHDFF-UHFFFAOYSA-N", "水杨酸甲酯", ["邻羟基苯甲酸甲酯", "methyl salicylate"],
+    "C8H8O3", "oxygen", ["ester"], "R", null, null, false,
+    [["C",-25,14],["C",0,0],["C",25,14],["C",25,43],["C",0,57],["C",-25,43],
+      ["OH",48,1],["C",0,-26],["O",-22,-39],["O",22,-39],["CH₃",44,-52]],
+    [[0,1,1.5],[1,2,1.5],[2,3,1.5],[3,4,1.5],[4,5,1.5],[5,0,1.5],
+      [2,6,1],[1,7,1],[7,8,2],[7,9,1],[9,10,1]]],
+  [32599, "7487-88-9", "CSNNHWWHGAXBCP-UHFFFAOYSA-L", "硫酸镁", ["无水硫酸镁", "magnesium sulfate"],
+    "MgSO4", "inorganic", ["salt"], "R", null, null, true,
+    [["S",0,0],["O",-25,-14],["O",25,14],["O⁻",-25,14],["O⁻",25,-14],["Mg²⁺",65,0]],
+    [[0,1,2],[0,2,2],[0,3,1],[0,4,1]]],
+  [34683, "7558-79-4", "BNIILDVGGAEEIG-UHFFFAOYSA-L", "磷酸氢二钠", ["disodium hydrogenphosphate"],
+    "Na2HPO4", "inorganic", ["salt"], "R", null, null, true,
+    [["P",0,0],["O",-25,-14],["OH",25,14],["O⁻",-25,14],["O⁻",25,-14],["Na⁺",-61,0],["Na⁺",61,0]],
+    [[0,1,2],[0,2,1],[0,3,1],[0,4,1]]],
+];
+
 function legacyCard(card) {
   const { id } = card;
   const cas = legacyCas[id];
@@ -46,16 +75,20 @@ function legacyCard(card) {
 }
 
 function expansionCard([chebi, cas, identity, name, aliases, formula, category, tags, rarity, page, serial, ions, atoms, bonds]) {
+  const themes = new Set([category, ...tags]);
+  if (esterChebi.has(chebi)) themes.add("ester");
+  if (saltChebi.has(chebi)) themes.add("salt");
+  if (nonSaltChebi.has(chebi)) themes.delete("salt");
   const symbols = [...new Set(formula.match(/[A-Z][a-z]?/g))].join("、");
   const type = ions ? "局部离子组成" : category === "inorganic" ? "原子与化学键" : "原子与键线骨架";
   const features = new Set(bonds.map(([, , order]) => ({ 1.5: "芳香键或离域键", 2: "双键", 3: "三键",
     wedge: "立体楔键", dash: "立体楔键" })[order]).filter(Boolean));
   return {
     id: 100000 + chebi, cas, identity: identity.split("-")[0], structure: identity, name, aliases, formula, category,
-    tags: [...new Set([category, ...tags])], rarity, atoms, bonds, label: `${type}，含 ${symbols}${features.size ? `，含${[...features].join("、")}` : ""}`,
+    tags: [...themes], rarity, atoms, bonds, label: `${type}，含 ${symbols}${features.size ? `，含${[...features].join("、")}` : ""}`,
     description: `${categories[category]}。图示为${type}。`,
     source: { name: `ChEBI:${chebi}`, url: `https://www.ebi.ac.uk/chebi/searchId.do?chebiId=CHEBI:${chebi}` },
-    nameSource: { name: `中国现有化学物质名录 · 第 ${page} 页 · 序号 ${serial}`, url: inventoryUrl },
+    nameSource: page ? { name: `中国现有化学物质名录 · 第 ${page} 页 · 序号 ${serial}`, url: inventoryUrl } : undefined,
   };
 }
 
@@ -74,9 +107,9 @@ export function makeEster([id, rarity, acid, alcohol]) {
 }
 
 export const cards = [...esters.map(makeEster), ...featured, ...labCards].map(legacyCard)
-  .concat(solidElements, expansionRows.map(expansionCard));
+  .concat(solidElements, expansionRows.map(expansionCard), newThemeRows.map(expansionCard));
 export const byId = new Map(cards.map(card => [card.id, card]));
-export const esterGoals = esterMilestones.filter(goal => goal <= esters.length);
+export const esterGoals = esterMilestones.filter(goal => goal <= cards.filter(card => card.tags.includes("ester")).length);
 
 export const pools = Object.fromEntries(Object.entries(packs).map(([kind, pack]) => [kind,
   rarities.map((rarity, index) => ({

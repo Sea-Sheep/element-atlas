@@ -5,23 +5,27 @@ export const packQualities = {
   fine: { name: "精良", weights: [25, 40, 25, 8, 2] },
   rare: { name: "珍稀", weights: [10, 25, 42, 18, 5] },
   deluxe: { name: "典藏", weights: [5, 15, 35, 33, 12] },
+  radiant: { name: "SR 保底", weights: [0, 0, 80, 17, 3] },
+  stellar: { name: "SSR 保底", weights: [0, 0, 0, 88, 12] },
 };
 
 export const freePackId = "basic";
 export const esterPackId = "esters";
 export const packs = Object.fromEntries([
   [freePackId, "基础包", "common", null, "免费常驻"],
-  [esterPackId, "酯类包", "common", "ester", "升级、基础包补给、酯类成就"],
-  ["salts", "无机盐包", "common", "salt", "升级"],
-  ["oxygen", "含氧有机物精选包", "fine", "oxygen", "升级"],
-  ["nitrogen", "含氮有机物精选包", "fine", "nitrogen", "升级"],
-  ["gold", "金主线精选包", "fine", "gold", "升级"],
-  ["elements", "单质珍藏包", "rare", "element", "升级"],
-  ["inorganic", "无机物珍藏包", "rare", "inorganic", "升级"],
-  ["atlas", "全图鉴典藏包", "deluxe", null, "升级"],
+  [esterPackId, "酯类包", "common", "ester", "升级、十包补给、酯类成就"],
+  ["salts", "无机盐包", "common", "salt"],
+  ["oxygen", "含氧有机物精选包", "fine", "oxygen"],
+  ["nitrogen", "含氮有机物精选包", "fine", "nitrogen"],
+  ["gold", "炼金包", "fine", "gold"],
+  ["elements", "单质珍藏包", "rare", "element"],
+  ["inorganic", "无机物珍藏包", "rare", "inorganic"],
+  ["atlas", "全图鉴典藏包", "deluxe", null],
+  ["radiant", "辉光包", "radiant", null],
+  ["stellar", "星辉包", "stellar", null],
 ].map(([packId, name, quality, tag, supply]) => [
   packId, {
-    packId, name, quality, tag, supply, weights: packQualities[quality].weights,
+    packId, name, quality, tag, supply: supply ?? "升级、十包补给", weights: packQualities[quality].weights,
     theme: ({ ester: "酯类", salt: "无机盐", oxygen: "含氧有机物", nitrogen: "含氮有机物",
       gold: "金主线", element: "单质", inorganic: "无机化合物" })[tag] ?? "全部物质",
   },

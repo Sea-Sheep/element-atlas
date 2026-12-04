@@ -1,7 +1,7 @@
 import { esterPackId, freePackId, packs, rarities, rewardEvery } from "../data/atlas.mjs";
 import { byId, drawCard, esterGoals } from "./catalog.mjs";
 import { reactionsById, requiredCards } from "./lab.mjs";
-import { cardExperience, creditExperience } from "./progression.mjs";
+import { cardExperience, creditExperience, drawRewardPack, levelFor } from "./progression.mjs";
 
 export const saveKey = "element-atlas.packs.v1";
 const highRarities = rarities.slice(2);
@@ -97,12 +97,13 @@ export function revealPack(state, random = Math.random) {
   const collection = { ...state.collection, [id]: (state.collection[id] ?? 0) + 1 };
   const firstSources = first ? { ...state.firstSources, [id]: kind } : state.firstSources;
   const basicOpened = state.basicOpened + Number(kind === freePackId);
-  const progressReward = kind === freePackId && basicOpened % rewardEvery === 0 ? 1 : 0;
   const { awards, earned, achievementRewards } = awardDiscoveries(state, collection, first ? [card] : []);
   const stock = { ...state.stock };
   if (kind !== freePackId && --stock[kind] === 0) delete stock[kind];
-  addEsterPacks(stock, progressReward + achievementRewards);
+  addEsterPacks(stock, achievementRewards);
   const progress = creditExperience(state.experience, cardExperience[card.rarity], stock, random);
+  const progressReward = kind === freePackId && basicOpened % rewardEvery === 0
+    ? drawRewardPack(levelFor(progress.experience), stock, random) : null;
   return {
     ...state, collection, firstSources, awards, basicOpened, pending: null,
     stock, experience: progress.experience,
@@ -128,7 +129,7 @@ function awardDiscoveries(state, collection, discovered) {
 
   if (discovered.length) {
     const owned = ownedCards(collection);
-    const esterCount = owned.filter(card => card.family === "ester").length;
+    const esterCount = owned.filter(card => card.tags.includes("ester")).length;
     for (const card of discovered) {
       award("first", card.id);
       const isomer = findIsomer(owned, card);

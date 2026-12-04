@@ -27,7 +27,7 @@
 $preview = Join-Path $env:TEMP ('element-atlas-preview-' + [guid]::NewGuid().ToString('n'))
 New-Item -ItemType Directory -Path $preview | Out-Null
 New-Item -ItemType Junction -Path (Join-Path $preview 'element-atlas') -Target (Resolve-Path site).Path | Out-Null
-python -m http.server 8000 --bind 127.0.0.1 --directory $preview
+python -c 'import functools, http.server, sys; http.server.SimpleHTTPRequestHandler.extensions_map.update({".mjs": "text/javascript"}); http.server.test(functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1]), bind="127.0.0.1", port=8000)' $preview
 ```
 
 另开一个 PowerShell 窗口运行测试。Playwright 依赖安装到临时目录。
@@ -42,7 +42,7 @@ node --test tests/game.test.mjs
 node tests/pages-smoke.cjs
 ```
 
-测试覆盖实际出率、等级奖励、卡包库存耗尽、揭晓前后刷新、旧档迁移与跨标签页同时揭晓。图鉴验收覆盖筛选、分页、来源和结构图加载。设置验收覆盖桌面与移动触控、窄屏特大文字、音效、偏好持久化和限定范围的缓存刷新。实验室验收覆盖按类型筛选配方、桌面拖放、催化剂要求、产物揭晓、触控制金和完成标记。
+测试覆盖实际出率、等级补给和升级同时到账、卡包库存耗尽、揭晓前后刷新、旧档迁移与跨标签页同时揭晓。开包验收覆盖桌面与触屏拖撕、中途回弹、五档揭晓时序、减少动态效果和连续开包。图鉴验收覆盖筛选、分页、来源和结构图加载。设置验收覆盖窄屏特大文字、音效、偏好持久化和限定范围的缓存刷新。实验室验收覆盖按类型筛选配方、桌面拖放、催化剂要求、产物揭晓、触控制金和完成标记。
 
 ## GitHub Pages 流水线
 

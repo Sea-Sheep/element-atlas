@@ -34,7 +34,7 @@ async function deploymentUrl(page) {
 async function openSite(page, siteUrl) {
   const response = await page.goto(siteUrl, { waitUntil: 'load' });
   assert.equal(response.status(), 200);
-  await page.locator('#primary:enabled').waitFor();
+  await page.locator('#primary:enabled, #result-screen:not([hidden])').first().waitFor();
 }
 
 async function revealedCard(page) {
@@ -88,7 +88,8 @@ async function checkSettings(page, name, siteUrl) {
   await page.locator('#open-view').click();
   assert.equal(await revealedCard(page), name);
   const mutedTones = await soundCount();
-  await page.locator('#primary').click();
+  await page.locator('#next-pack').click();
+  await page.locator('#primary').press('Enter');
   await page.waitForFunction(() => document.getElementById('total-count').textContent === '2');
   assert.equal(await soundCount(), mutedTones);
 }
@@ -108,6 +109,7 @@ async function readGameSave(page) {
 
 async function checkOdds(page, touch) {
   const action = touch ? 'tap' : 'click';
+  if (await page.locator('#result-screen').isVisible()) await page.locator('#result-back')[action]();
   await page.locator('#open-odds')[action]();
   const dialog = page.getByRole('dialog', { name: '卡包说明' });
   await dialog.waitFor();
@@ -115,8 +117,11 @@ async function checkOdds(page, touch) {
   assert.deepEqual(await odds(), ['56%', '28%', '10%', '5%', '1%']);
   assert.match(await dialog.locator('#pack-meta').textContent(), /免费常驻/);
   await dialog.locator('#pack-lookup').selectOption('esters');
-  assert.deepEqual(await odds(), ['66.67%', '33.33%', '0%', '0%', '0%']);
-  assert.match(await dialog.locator('#pack-meta').textContent(), /6 种/);
+  assert.deepEqual(await odds(), ['56.57%', '28.28%', '10.1%', '5.05%', '0%']);
+  assert.match(await dialog.locator('#pack-meta').textContent(), /31 种/);
+  await dialog.locator('#pack-lookup').selectOption('stellar');
+  assert.deepEqual(await odds(), ['0%', '0%', '0%', '88%', '12%']);
+  assert.match(await dialog.locator('#pack-acquisition').textContent(), /十包补给 0\.15%.*下一级奖励 0\.15%/);
   assert.ok(await dialog.evaluate(element => {
     const { left, right } = element.getBoundingClientRect();
     return left >= 0 && right <= innerWidth && element.scrollWidth === element.clientWidth;
@@ -153,7 +158,7 @@ async function checkCollectionExpansion(page, touch) {
   // Pause between clicks only through app state conditions, so reduced-motion and animated paths both run.
   await page.evaluate(key => localStorage.setItem(key, JSON.stringify({
     version: 2, collection: { 201: 1, 302: 1, 305: 1, 329: 1, 100422: 1 },
-    experience: 95, stock: {}, pending: null, basicOpened: 0, awards: {}, last: null,
+    experience: 95, stock: {}, pending: null, basicOpened: 9, awards: {}, last: null,
     firstSources: {}, completedReactions: {},
   })), saveKey);
   await page.addInitScript(() => { Math.random = () => 0; });
@@ -161,30 +166,37 @@ async function checkCollectionExpansion(page, touch) {
   await page.locator('#primary:enabled').waitFor();
   assert.equal(await page.locator('#inventory').isVisible(), false);
   await page.locator('#open-level-odds')[action]();
-  const reward = page.getByRole('dialog', { name: '升级奖励' });
-  assert.equal(await reward.locator('#next-level').textContent(), '达到 2 级时获得 1 个卡包');
-  assert.deepEqual(await reward.locator('strong').allTextContents(), ['普通 70%', '精良 24%', '珍稀 5%', '典藏 1%']);
-  assert.match(await reward.locator('li').nth(1).textContent(), /金主线精选包/);
-  await reward.getByRole('button', { name: '关闭升级奖励' })[action]();
-  await page.locator('#primary')[action]();
-  await page.locator('#pack-select-esters').waitFor();
-  assert.equal(await page.locator('#collection-level').textContent(), '2 级');
-  assert.equal(await page.locator('#level-experience').textContent(), '0 / 100 经验');
+  const reward = page.getByRole('dialog', { name: '等级奖励' });
+  assert.match(await reward.locator('#next-level').textContent(), /Lv\. 2/);
+  assert.deepEqual(await reward.getByRole('row', { name: '炼金包 8% 8%' }).locator('td').allTextContents(), ['8%', '8%']);
+  await reward.getByRole('button', { name: '关闭等级奖励' })[action]();
+  if (touch) await page.locator('#primary').tap();
+  else await page.locator('#primary').press('Enter');
+  await page.locator('#result').waitFor();
   assert.match(await page.locator('#result').textContent(), /经验 \+5.*酯类包 ×1/);
+  assert.match(await page.locator('#result').textContent(), /随机补给 · 酯类包 ×1/);
+  await page.reload();
+  assert.match(await page.locator('#result').textContent(), /随机补给 · 酯类包 ×1/);
+  await page.locator('#result-back')[action]();
+  assert.equal(await page.locator('#collection-level').textContent(), '2');
+  assert.equal(await page.locator('#level-experience').textContent(), '0 / 100 经验');
   await page.locator('#pack-detail-esters')[action]();
   assert.equal(await page.locator('#pack-lookup').inputValue(), 'esters');
-  assert.match(await page.locator('#pack-discovery').textContent(), /86\.67%/);
+  assert.match(await page.locator('#pack-discovery').textContent(), /97\.9%/);
   await page.getByRole('button', { name: '关闭卡包说明' })[action]();
   await page.locator('#pack-select-esters')[action]();
   assert.equal(await page.locator('#free-pack').isVisible(), true);
-  await page.locator('#primary')[action]();
+  for (let opened = 0; opened < 2; opened++) {
+    if (touch) await page.locator('#primary').tap();
+    else await page.locator('#primary').press('Enter');
+    await page.locator('#next-pack').click();
+  }
   await page.locator('#inventory').waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('#action-label').textContent(), '免费开基础包');
-  assert.equal(await page.locator('#result').isVisible(), true);
+  assert.match(await page.locator('#action-label').textContent(), /^免费开基础包/);
   const save = await readGameSave(page);
   assert.deepEqual(save.stock, {});
-  assert.equal(save.basicOpened, 1);
-  assert.equal(save.experience, 105);
+  assert.equal(save.basicOpened, 10);
+  assert.equal(save.experience, 110);
 
   await page.locator('#atlas-view')[action]();
   assert.match(await page.locator('#atlas-page').textContent(), /^1 \/ \d+ 页 · 1\d{3} 种$/);
@@ -240,6 +252,81 @@ async function checkConcurrentReveal(browser, siteUrl) {
     assert.deepEqual(saved.collection, { 101: 1 });
   } finally {
     await context.close();
+  }
+}
+
+async function checkTearGesture(browser, siteUrl, touch) {
+  const page = await browser.newPage(touch
+    ? { ...devices['iPhone 13'], reducedMotion: 'no-preference' }
+    : { viewport: { width: 1366, height: 900 }, reducedMotion: 'no-preference' });
+  try {
+    await page.addInitScript(() => { Math.random = () => 0; });
+    await openSite(page, siteUrl);
+    const box = await page.locator('#primary').boundingBox();
+    const x = Math.round(box.x + box.width * .28);
+    const y = Math.round(box.y + box.height * .2);
+    const cdp = touch ? await page.context().newCDPSession(page) : null;
+    const finger = (type, offset = 0) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + offset, y }],
+    });
+    const down = touch ? () => finger('touchStart') : () => page.mouse.move(x, y).then(() => page.mouse.down());
+    const move = touch ? offset => finger('touchMove', offset) : offset => page.mouse.move(x + offset, y);
+    const up = touch ? () => finger('touchEnd') : () => page.mouse.up();
+    const tear = () => page.locator('#stage').evaluate(stage => Number(stage.style.getPropertyValue('--tear')));
+    await down();
+    await move(65);
+    assert.ok(await tear() > .2 && await tear() < .8);
+    await up();
+    await page.waitForFunction(() => Number(document.querySelector('#stage').style.getPropertyValue('--tear')) === 0);
+    assert.equal(await readGameSave(page), null);
+    await down();
+    await move(170);
+    await page.locator('#stage.is-torn').waitFor();
+    await up();
+    await revealedCard(page);
+    await page.locator('#next-pack').waitFor();
+    assert.equal((await readGameSave(page)).basicOpened, 1);
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkCeremony(browser, siteUrl, rarity, roll, arrival, ready) {
+  const page = await browser.newPage({ reducedMotion: 'no-preference' });
+  try {
+    await page.addInitScript(value => { Math.random = () => value; }, roll);
+    await openSite(page, siteUrl);
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 100));
+    await page.locator('#primary').press('Enter');
+    await page.locator('#stage.is-tearing').waitFor();
+    await page.clock.runFor(1290);
+    await page.locator('#result-screen').waitFor();
+    const card = page.locator('#result');
+    const next = page.locator('#next-pack');
+    assert.equal(await card.getAttribute('data-rarity'), rarity);
+    assert.equal(await card.isVisible(), arrival === 0);
+    assert.equal(await next.isVisible(), false);
+    let elapsed = 0;
+    if (arrival) {
+      await page.clock.runFor(arrival - 140);
+      assert.equal(await card.isVisible(), false);
+      await page.clock.runFor(180);
+      elapsed = arrival + 40;
+      assert.equal(await card.isVisible(), true);
+    }
+    if (rarity === 'UR') {
+      assert.equal(await card.evaluate(node => node.classList.contains('is-foiled')), true);
+      await page.clock.runFor(5200 - elapsed);
+      elapsed = 5200;
+      assert.equal(await card.evaluate(node => node.classList.contains('is-unfoiling')), true);
+    }
+    await page.clock.runFor(ready - 140 - elapsed);
+    assert.equal(await next.isVisible(), false);
+    await page.clock.runFor(180);
+    assert.equal(await next.isVisible(), true);
+  } finally {
+    await page.close();
   }
 }
 
@@ -302,7 +389,7 @@ async function checkDesktopLab(page) {
 async function checkMobileLab(page) {
   await loadCollection(page, { 326: 1, 328: 1, 329: 1 });
   await page.locator('#lab-view').tap();
-  assert.equal(await page.locator('#lab-quest').textContent(), '第一锭金 · 制取 Au');
+  assert.equal(await page.locator('#lab-quest').count(), 0);
   await page.locator('[data-type="solution"]').tap();
   await page.locator('[data-reaction="18"]').tap();
   assert.equal(await page.locator('.lab-equation').textContent(), '2Na[AuCl₄] + 3H₂C₂O₄ → 2Au↓ + ? + ? + ?');
@@ -329,7 +416,7 @@ async function checkMobileLab(page) {
   assert.deepEqual(await readGameSave(page), saved);
   await page.reload();
   await page.locator('#lab-view').tap();
-  assert.equal(await page.locator('#lab-quest').textContent(), '第一锭金 · 已完成');
+  assert.equal(await page.locator('#lab-quest').count(), 0);
   await page.locator('[data-type="solution"]').tap();
   assert.equal(await page.locator('[data-reaction="18"] .lab-done').textContent(), '已完成');
 }
@@ -364,12 +451,12 @@ async function main() {
 
     await desktop.clock.install();
     await desktop.clock.pauseAt(new Date(Date.now() + 1000));
-    await desktop.locator('#primary').click();
+    await desktop.locator('#primary').press('Enter');
     await desktop.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.pending, saveKey);
     await desktop.reload();
     await desktop.locator('#primary:enabled').waitFor();
     assert.equal(await desktop.locator('#action-label').textContent(), '继续揭晓');
-    await desktop.locator('#primary').click();
+    await desktop.locator('#primary').press('Enter');
     const name = await revealedCard(desktop);
     await desktop.waitForFunction(() => window.playedTones === 1);
     await desktop.clock.resume();
@@ -405,9 +492,17 @@ async function main() {
     await checkCollectionExpansion(mobile, true);
     assert.deepEqual(mobileErrors, []);
     await checkConcurrentReveal(browser, siteUrl);
+    await checkTearGesture(browser, siteUrl, false);
+    await checkTearGesture(browser, siteUrl, true);
+    for (const [rarity, roll, arrival, ready] of [
+      ['N', 0, 0, 650], ['R', .6, 0, 1250], ['SR', .9, 700, 2600],
+      ['SSR', .96, 2600, 4700], ['UR', .995, 4000, 7000],
+    ]) {
+      await checkCeremony(browser, siteUrl, rarity, roll, arrival, ready);
+    }
 
     console.log(JSON.stringify({ url, version, desktop: 'passed', mobileTouch: 'passed', odds: 'passed', settings: 'passed',
-      lab: 'passed', collection: 'passed', concurrentReveal: 'passed', resources }, null, 2));
+      lab: 'passed', collection: 'passed', concurrentReveal: 'passed', tearGesture: 'passed', ceremonies: 'passed', resources }, null, 2));
   } finally {
     await browser.close();
   }

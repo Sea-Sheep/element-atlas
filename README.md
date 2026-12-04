@@ -7,6 +7,7 @@
 | 位置 | 用途 |
 | --- | --- |
 | [游戏入口](site/index.html) | 开包、揭晓物质、收藏、实验室、成就和设置 |
+| [开包与实验室改版](docs/pack-redesign.md) | 开包界面与五档动效、随机补给、保底包和首批扩池 |
 | [千种物质图鉴](docs/collection-expansion.md) | 分类卡包、收藏等级、重复卡权重与存档迁移 |
 | [第一锭金](docs/gold-main-quest.md) | 实验室规则、制金主线及完整反应表 |
 | [设置与发布](docs/settings-release.md) | 文字、音效、清缓存、更新日志及 Pages 发布流程 |
@@ -18,7 +19,7 @@
 在项目根目录运行以下命令，然后打开 [本地开包台](http://127.0.0.1:8000/) 。
 
 ```powershell
-python -m http.server 8000 --bind 127.0.0.1 --directory site
+python -c 'import functools, http.server; http.server.SimpleHTTPRequestHandler.extensions_map.update({".mjs": "text/javascript"}); http.server.test(functools.partial(http.server.SimpleHTTPRequestHandler, directory="site"), bind="127.0.0.1", port=8000)'
 ```
 
 运行逻辑测试。

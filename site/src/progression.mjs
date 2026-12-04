@@ -10,19 +10,32 @@ export const rewardPacks = Object.fromEntries(Object.keys(packQualities).map(qua
 ]));
 
 export function levelOdds(level) {
-  const t = (level - 2) / (level + 18);
-  return { common: 70 - 55 * t, fine: 24 + 6 * t, rare: 5 + 30 * t, deluxe: 1 + 19 * t };
+  const t = Math.max(0, (level - 2) / (level + 18));
+  const radiant = 0.6 + 0.6 * t;
+  const stellar = 0.15 + 0.25 * t;
+  return { common: 70 - 55 * t - radiant - stellar, fine: 24 + 6 * t, rare: 5 + 30 * t,
+    deluxe: 1 + 19 * t, radiant, stellar };
+}
+
+export function drawRewardPack(level, stock, random) {
+  const odds = levelOdds(level);
+  const quality = weightedChoice(Object.keys(odds), key => odds[key], random);
+  const candidates = rewardPacks[quality];
+  const { packId } = candidates[Math.floor(random() * candidates.length)];
+  stock[packId] = (stock[packId] ?? 0) + 1;
+  return packId;
+}
+
+export function rewardPackChance(level, packId) {
+  const quality = packs[packId].quality;
+  return packId === freePackId ? 0 : levelOdds(level)[quality] / (100 * rewardPacks[quality].length);
 }
 
 export function creditExperience(experience, gained, stock, random) {
   const rewards = {};
   for (let level = levelFor(experience) + 1; level <= levelFor(experience + gained); level++) {
-    const odds = levelOdds(level);
-    const quality = weightedChoice(Object.keys(odds), key => odds[key], random);
-    const candidates = rewardPacks[quality];
-    const { packId } = candidates[Math.floor(random() * candidates.length)];
+    const packId = drawRewardPack(level, stock, random);
     rewards[packId] = (rewards[packId] ?? 0) + 1;
-    stock[packId] = (stock[packId] ?? 0) + 1;
   }
   return { experience: experience + gained, stock, gained, rewards };
 }

@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { esters, packs, rarities } from "../site/data/atlas.mjs";
 import { goldCardId, goldReactionId, labCards, reactions, reactionTypes } from "../site/data/lab.mjs";
-import { byId, cards, categories, drawCard, makeEster, newCardChance, pools, rarityChance } from "../site/src/catalog.mjs";
+import { byId, cards, categories, drawCard, esterGoals, makeEster, newCardChance, pools, rarityChance } from "../site/src/catalog.mjs";
+import { expansionRows } from "../site/data/expansion.mjs";
 import { diagramData, structureLabel } from "../site/src/diagrams.mjs";
 import { createStore, freshSave, preparePack, revealPack, runExperiment, saveKey } from "../site/src/game.mjs";
 import { availableReactions, equation, reactionsById, requiredCards } from "../site/src/lab.mjs";
-import { creditExperience, levelOdds, rewardPacks } from "../site/src/progression.mjs";
+import { creditExperience, drawRewardPack, levelOdds, rewardPackChance, rewardPacks } from "../site/src/progression.mjs";
 
 function randomValues(...values) {
   return () => {
@@ -41,10 +42,13 @@ test("catalog IDs, ester template, structural identities and active weights are 
     assert.ok(pack.weights.every(weight => Number.isFinite(weight) && weight >= 0));
   }
   assert.deepEqual(pools.basic.map(({ rarity }) => rarity), rarities);
-  assert.deepEqual(pools.esters.map(({ rarity }) => rarity), ["N", "R"]);
-  assert.ok(pools.esters.every(tier => tier.cards.every(card => card.family === "ester")));
+  assert.deepEqual(pools.esters.map(({ cards }) => cards.length), [14, 11, 5, 1]);
+  assert.deepEqual(pools.salts.map(({ cards }) => cards.length), [25, 23, 8, 3]);
+  assert.ok(pools.esters.every(tier => tier.cards.every(card => card.tags.includes("ester"))));
   assert.deepEqual(rarities.map(rarity => rarityChance("basic", rarity)), [.56, .28, .1, .05, .01]);
-  assert.deepEqual(rarities.map(rarity => rarityChance("esters", rarity)), [2 / 3, 1 / 3, 0, 0, 0]);
+  assert.deepEqual(rarities.map(rarity => rarityChance("esters", rarity)), [56 / 99, 28 / 99, 10 / 99, 5 / 99, 0]);
+  assert.deepEqual(pools.radiant.map(({ rarity }) => rarity), ["SR", "SSR", "UR"]);
+  assert.deepEqual(pools.stellar.map(({ rarity }) => rarity), ["SSR", "UR"]);
 });
 
 test("the release catalog contains at least 1,000 unique, illustrated and obtainable substances", t => {
@@ -62,6 +66,7 @@ test("the release catalog contains at least 1,000 unique, illustrated and obtain
   const reachable = new Set(pools.basic.flatMap(tier => tier.cards.map(card => card.id)));
   const unavailable = cards.filter(card => !reachable.has(card.id)).map(card => card.id);
   const totals = Object.fromEntries(Object.keys(categories).map(key => [key, cards.filter(card => card.category === key).length]));
+  const inventoryIds = new Set(expansionRows.map(([chebi]) => 100000 + chebi));
   assert.equal(Object.values(totals).reduce((sum, count) => sum + count, 0), cards.length);
   for (const card of cards) {
     const label = `${card.id} ${card.name}`;
@@ -70,7 +75,7 @@ test("the release catalog contains at least 1,000 unique, illustrated and obtain
     assert.equal([...cas.replace("-", "")].reverse().reduce((sum, digit, index) =>
       sum + Number(digit) * (index + 1), 0) % 10, Number(check), label);
     assert.match(card.source.url, /^https:\/\//);
-    if (card.id > 100000) assert.match(card.nameSource.name, /第 \d+ 页 · 序号 \d+/);
+    if (inventoryIds.has(card.id)) assert.match(card.nameSource.name, /第 \d+ 页 · 序号 \d+/);
     const { atoms, bonds } = diagramData(card);
     assert.ok(atoms?.length && (atoms.some(([symbol]) => symbol) || bonds?.length), label);
     assert.ok(atoms.every(([symbol, x, y]) => typeof symbol === "string" && Number.isFinite(x) && Number.isFinite(y)), label);
@@ -100,21 +105,33 @@ test("each weight boundary and each index within a tier are deterministic", () =
 });
 
 test("ownership weights split an ester tier 4:2:1 without changing rarity odds", () => {
-  const collection = { 102: 1, 103: 3 };
-  for (const [roll, id] of [[0, 101], [4 / 7 - .000001, 101], [4 / 7 + .000001, 102],
-    [6 / 7 - .000001, 102], [6 / 7 + .000001, 103]]) {
+  const extra = pools.esters[0].cards.slice(3);
+  const collection = Object.fromEntries(extra.map(card => [card.id, 3]));
+  Object.assign(collection, { 102: 1, 103: 3 });
+  const total = 7 + extra.length;
+  for (const [roll, id] of [[0, 101], [4 / total - .000001, 101], [4 / total + .000001, 102],
+    [6 / total - .000001, 102], [6 / total + .000001, 103]]) {
     assert.equal(drawCard("esters", randomValues(0, roll), collection).id, id);
   }
-  assert.ok(Math.abs(newCardChance("esters", collection) - (2 / 3 * 4 / 7 + 1 / 3)) < 1e-12);
-  const complete = { ...collection, 101: 1, 104: 1, 105: 1, 106: 1 };
+  assert.ok(Math.abs(newCardChance("esters", collection) - (56 / 99 * 4 / total + 43 / 99)) < 1e-12);
+  const complete = Object.fromEntries(pools.esters.flatMap(tier => tier.cards.map(card => [card.id, 1])));
   assert.equal(newCardChance("esters", complete), 0);
-  assert.equal(drawCard("esters", randomValues(.8, .99), complete).id, 106);
 });
 
 test("level rewards roll per reached level, excluding the free pack", () => {
-  assert.deepEqual(levelOdds(2), { common: 70, fine: 24, rare: 5, deluxe: 1 });
-  assert.deepEqual(Object.values(levelOdds(22)), [42.5, 27, 20, 10.5]);
-  assert.deepEqual(Object.values(levelOdds(62)), [28.75, 28.5, 27.5, 15.25]);
+  assert.deepEqual(levelOdds(1), { common: 69.25, fine: 24, rare: 5, deluxe: 1, radiant: .6, stellar: .15 });
+  assert.deepEqual(levelOdds(2), levelOdds(1));
+  for (const level of [1, 2, 22, 62, 10000]) {
+    const chances = Object.keys(packs).map(id => rewardPackChance(level, id));
+    assert.ok(Math.abs(chances.reduce((sum, chance) => sum + chance, 0) - 1) < 1e-12);
+    assert.equal(rewardPackChance(level, "basic"), 0);
+    assert.ok(rewardPackChance(level, "stellar") < rewardPackChance(level, "radiant"));
+    for (const id of ["salts", "gold", "atlas", "elements"]) {
+      assert.ok(rewardPackChance(level, "radiant") < rewardPackChance(level, id));
+    }
+  }
+  assert.equal(drawRewardPack(1, {}, randomValues(.995, 0)), "radiant");
+  assert.equal(drawRewardPack(1, {}, randomValues(.999, 0)), "stellar");
   assert.deepEqual(creditExperience(95, 105, { esters: 1 }, randomValues(.69, 0, .69, .99)), {
     experience: 200, gained: 105, stock: { esters: 2, gold: 1 }, rewards: { esters: 1, gold: 1 },
   });
@@ -178,42 +195,59 @@ test("pending and revealed saves each write once and stale actions cannot duplic
 
 test("100 duplicate basic packs earn 10 progress packs and reward depletion returns to basic", () => {
   let state = freshSave();
-  let rewardDraw = 0;
   const saltsReward = () => rewardDraw++ % 2 ? .75 : 0;
+  let rewardDraw = 0;
   for (let i = 1; i <= 100; i++) {
-    state = revealPack(preparePack(state, "basic", randomValues(0, 0)), saltsReward);
+    const reward = i % 20 === 0 ? randomValues(.8, 0, 0, .75) : saltsReward;
+    state = revealPack(preparePack(state, "basic", randomValues(0, 0)), reward);
     assert.equal(state.basicOpened, i);
-    assert.equal(state.stock.esters ?? 0, Math.floor(i / 10));
+    assert.equal(state.stock.salts ?? 0, Math.floor(i / 10));
   }
   assert.deepEqual(state.collection, { 101: 100 });
   for (let i = 10; i > 0; i--) {
-    state = revealPack(preparePack(state, "esters", randomValues(0, 0)), saltsReward);
-    assert.equal(state.stock.esters ?? 0, i - 1);
+    state = revealPack(preparePack(state, "salts", randomValues(0, 0)), randomValues(.8, 0));
+    assert.equal(state.stock.salts ?? 0, i - 1);
   }
-  assert.deepEqual(state.collection, { 101: 110 });
+  assert.deepEqual(state.collection, { 101: 100, 302: 10 });
   assert.equal(state.basicOpened, 100);
-  assert.equal(preparePack(state, "esters", randomValues()), state);
+  assert.equal(preparePack(state, "salts", randomValues()), state);
   state = revealPack(preparePack(state, "basic", randomValues(0, 0)));
   assert.equal(state.basicOpened, 101);
 });
 
 test("a single reveal can award isomers, ester milestone and basic progress independently", () => {
   const storage = memoryStorage();
-  const pending = { ...freshSave(), collection: { 101: 8, 104: 1 }, basicOpened: 9, experience: 48,
+  const pending = { ...freshSave(), collection: { 101: 8, 104: 1 }, basicOpened: 9, experience: 195,
     awards: { first: 101 }, pending: { kind: "basic", id: 105 } };
   storage.setItem(saveKey, JSON.stringify(pending));
-  const store = createStore(storage, randomValues());
+  const store = createStore(storage, randomValues(0, 0, .68, .99));
   const writes = storage.writes;
   const result = store.reveal(store.load()).state;
   assert.equal(storage.writes, writes + 1);
   assert.deepEqual(result.collection, { 101: 8, 104: 1, 105: 1 });
   assert.deepEqual(result.awards, { first: 101, isomer: [104, 105], "ester-3": true });
   assert.deepEqual(result.last.earned, ["isomer", "ester-3"]);
-  assert.equal(result.last.progressReward, 1);
+  assert.equal(result.last.progressReward, "gold");
+  assert.deepEqual(result.last.rewards, { esters: 1 });
+  assert.equal(result.stock.gold, 1);
   assert.equal(result.last.achievementRewards, 1);
   assert.equal(result.stock.esters, 2);
   assert.deepEqual(store.load(), result);
   assert.equal(store.reveal(pending).applied, false);
+});
+
+test("new esters count towards the ten-card achievement and old alchemy inventory still opens", () => {
+  assert.deepEqual(esterGoals, [3, 6, 10]);
+  const ids = [101, 102, 103, 104, 105, 106, 103245, 104893, 117915];
+  const state = { ...freshSave(), stock: { gold: 1 }, awards: { "ester-3": true, "ester-6": true },
+    collection: Object.fromEntries(ids.map(id => [id, 1])), pending: { kind: "basic", id: 131832 } };
+  const discovered = revealPack(state, randomValues());
+  assert.equal(discovered.awards["ester-10"], true);
+  assert.equal(discovered.stock.esters, 1);
+  const last = revealPack(preparePack(discovered, "gold", randomValues(0, 0)), randomValues());
+  assert.equal(last.stock.gold, undefined);
+  assert.equal(last.last.kind, "gold");
+  assert.equal(packs.gold.name, "炼金包");
 });
 
 test("failed settlement leaves the original pending save available to retry", () => {
@@ -339,7 +373,7 @@ test("drawing gold does not finish the main quest and its first source stays the
 
 test("the gold experiment grants experience once for each newly obtained product and can gain multiple levels", () => {
   const start = { ...freshSave(), experience: 98, collection: { 326: 1, 328: 1 } };
-  const result = runExperiment(start, goldReactionId, [326, 328], randomValues(0, 0, .999, 0));
+  const result = runExperiment(start, goldReactionId, [326, 328], randomValues(0, 0, .99, 0));
   assert.equal(result.experience, 201);
   assert.deepEqual(result.stock, { esters: 1, atlas: 1 });
   assert.deepEqual(runExperiment(result, goldReactionId, [326, 328], randomValues()), result);

@@ -5,7 +5,6 @@ import { availableReactions, equation, reactionsById, requiredCards } from "./la
 const cardDragType = "application/x-element-atlas-card";
 
 export function initLab({ element, makeDiagram, getState, openPacks, settle }) {
-  const quest = document.getElementById("lab-quest");
   const heading = document.getElementById("lab-list-title");
   const types = document.getElementById("lab-types");
   const back = document.getElementById("lab-back");
@@ -227,7 +226,6 @@ export function initLab({ element, makeDiagram, getState, openPacks, settle }) {
 
   function render(animate = false) {
     const { collection, completedReactions } = getState();
-    quest.textContent = completedReactions[goldReactionId] ? "第一锭金 · 已完成" : "第一锭金 · 制取 Au";
     filterBar.hidden = cardFilter === undefined;
     if (cardFilter !== undefined) {
       filterBar.replaceChildren(element("span", "", `使用 ${byId.get(cardFilter).name}`),
